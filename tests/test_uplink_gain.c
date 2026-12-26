@@ -154,6 +154,25 @@ static void test_quiet_desk_speech_keeps_gain(void)
     expect("idle gap is never boosted", rms_of(gap, GAP) <= 3.0f);
 }
 
+static void test_hold_does_not_boost_playback_echo(void)
+{
+    enum { N = 3200 };
+    int16_t pcm[N];
+    int16_t held[N];
+    uplink_gain_t gain;
+    fill_rms(pcm, N, 41);
+    uplink_gain_reset(&gain);
+    uplink_gain_process(&gain, pcm, N);
+    expect("speech built makeup gain", uplink_gain_db(&gain) > 10.0f);
+    fill_rms(held, N, 900);
+    uplink_gain_hold(&gain, held, N);
+    expect("hold leaves playback echo unboosted", rms_of(held, N) > 890.0f && rms_of(held, N) < 910.0f);
+    expect("hold keeps the stored makeup gain", uplink_gain_db(&gain) > 10.0f);
+    fill_rms(pcm, N, 41);
+    uplink_gain_process(&gain, pcm, N);
+    expect("listening after hold still boosts quiet speech", rms_of(pcm + N - 1600, 1600) > 41.0f * 2.0f);
+}
+
 static void test_rms_12_speech_is_boosted(void)
 {
     enum { N = 16000 };
@@ -174,6 +193,7 @@ int main(void)
 {
     test_quiet_speech_reaches_target();
     test_quiet_desk_speech_keeps_gain();
+    test_hold_does_not_boost_playback_echo();
     test_rms_12_speech_is_boosted();
     test_idle_hiss_stays_under_gate();
     test_full_scale_does_not_wrap();

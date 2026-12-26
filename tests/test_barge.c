@@ -389,7 +389,7 @@ int main(void)
         expect("self-voice: BARGE_SERVER_RUN_MS stays under BARGE_HOLD_MS (192)",
                BARGE_SERVER_RUN_MS < BARGE_HOLD_MS && BARGE_HOLD_MS == 192);
         expect("hush-gate: BARGE_FLOOR_RMS is 180", BARGE_FLOOR_RMS == 180);
-        expect("echo-gate: BARGE_REF_RATIO_X100 is 8", BARGE_REF_RATIO_X100 == 8);
+        expect("echo-gate: BARGE_REF_RATIO_X100 is 20", BARGE_REF_RATIO_X100 == 20);
 
         barge_t a;
         memset(&a, 0, sizeof(a));
@@ -464,6 +464,14 @@ int main(void)
             fired |= barge_feed(&b2, MS(t), FRAME, true, BARGE_FLOOR_RMS - 1, 0);
         }
         expect("hush-gate b: just under the floor never stops", !fired && !barge_server_speech(&b2, MS(3000)));
+        memset(&b2, 0, sizeof(b2));
+        barge_reset(&b2, 0);
+        fired = 0;
+        for (int t = 1000; t < 3000; t += FRAME) {
+            fired |= barge_feed(&b2, MS(t), FRAME, true, 700, 4000);
+        }
+        expect("high-volume residual at 17% of the reference does not stop",
+               !fired && !barge_server_speech(&b2, MS(3000)));
     }
 
     {

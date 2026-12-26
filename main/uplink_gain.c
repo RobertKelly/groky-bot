@@ -98,6 +98,15 @@ void uplink_gain_process(uplink_gain_t *gain, int16_t *pcm, size_t n)
     }
 }
 
+void uplink_gain_hold(uplink_gain_t *gain, int16_t *pcm, size_t n)
+{
+    (void)pcm;
+    (void)n;
+    if (gain == NULL) {
+        return;
+    }
+}
+
 int uplink_level_dbfs_x10(uint64_t sum_sq, uint32_t n, bool *valid)
 {
     double rms;

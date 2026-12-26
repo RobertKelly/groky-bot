@@ -156,6 +156,7 @@ static void listen_for_user(void)
     convo_note_user_turn(&s_convo, esp_timer_get_time());
     convo_on_listen(&s_convo, false, esp_timer_get_time());
     enter(GROKY_STATE_LISTENING);
+    voice_client_note_user_speech();
 }
 
 /* The reply has finished playing: keep listening without "hey grok".
@@ -239,6 +240,7 @@ static void on_event(const groky_event_t *evt)
             /* "hey grok" inside a follow-up window is a fresh turn. */
             convo_note_user_turn(&s_convo, esp_timer_get_time());
             convo_on_listen(&s_convo, false, esp_timer_get_time());
+            voice_client_note_user_speech();
             arm_ms(followup_ms() > 8000 ? followup_ms() : 8000);
         }
         break;

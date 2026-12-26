@@ -270,6 +270,9 @@ static atomic_uint s_server_speech_seq;
  * person (barge.c): it may be Groky's own voice. */
 static volatile bool s_echo_turn;
 static volatile int64_t s_echo_turn_us;
+static volatile int64_t s_echo_listen_until_us;
+static volatile bool s_user_noted;
+static volatile int64_t s_gain_hold_until_us;
 /* The echo turn was committed: its response is cancelled. */
 static volatile bool s_echo_cancel_next;
 /* The dropped response is an echo turn's: the reply in the ring plays on. */
@@ -1993,7 +1996,20 @@ static bool send_mic_frame(const uint8_t *pcm, size_t nbytes, bool count_level)
         reset_uplink_meter();
     }
     /* Gain is uplink-only. The AFE stream used by wake and MultiNet is untouched. */
-    uplink_gain_process(&s_up_gain, tx_pcm, produced);
+    {
+        int64_t now_us = esp_timer_get_time();
+        bool hold_gain = state_machine_state() == GROKY_STATE_SPEAKING || audio_pipeline_playback_busy() ||
+                         now_us < s_gain_hold_until_us;
+        if (audio_pipeline_playback_busy() || state_machine_state() == GROKY_STATE_SPEAKING) {
+            s_gain_hold_until_us = now_us + (int64_t)BARGE_TAIL_MS * 1000;
+            hold_gain = true;
+        }
+        if (hold_gain) {
+            uplink_gain_hold(&s_up_gain, tx_pcm, produced);
+        } else {
+            uplink_gain_process(&s_up_gain, tx_pcm, produced);
+        }
+    }
     if (count_level) {
         note_sent_level(tx_pcm, produced);
     }
@@ -2116,6 +2132,10 @@ static void handle_event_json(const char *json, int len)
             s_echo_turn_us = esp_timer_get_time();
             atomic_fetch_add(&s_server_speech_seq, 1);
             ESP_LOGI(TAG, "speech_started over the reply");
+        } else if (!s_user_noted && esp_timer_get_time() < s_echo_listen_until_us) {
+            s_echo_turn = true;
+            s_echo_turn_us = esp_timer_get_time();
+            ESP_LOGI(TAG, "speech_started in the echo listen window");
         }
         /* voice-responsiveness: more said while it works continues the turn. */
         if (convo_may_continue(s_uplink_on && state_machine_state() == GROKY_STATE_THINKING, s_playing,
@@ -4183,6 +4203,11 @@ void voice_client_set_uplink(bool enable)
         if (!fresh) {
             s_echo_turn = false;
             s_echo_cancel_next = false;
+            s_user_noted = false;
+        } else {
+            s_echo_listen_until_us = esp_timer_get_time() + (int64_t)BARGE_TAIL_MS * 1000;
+            s_gain_hold_until_us = s_echo_listen_until_us;
+            s_user_noted = false;
         }
         ESP_LOGI(TAG, "%s", fresh ? "uplink stays on, new turn after the reply" : "uplink on");
     } else {
@@ -4457,6 +4482,7 @@ unsigned voice_client_server_speech_seq(void)
 
 void voice_client_note_user_speech(void)
 {
+    s_user_noted = true;
     if (s_echo_turn) {
         s_echo_turn = false;
         ESP_LOGI(TAG, "speech_started over the reply was the person");
@@ -4489,9 +4515,15 @@ void voice_client_barge_in(const int16_t *pcm, size_t samples)
         ESP_LOGI(TAG, "barge-in truncate at %d ms", heard_ms);
         s_reply_item[0] = '\0';
     }
-    /* The device heard the person: no echo turn to drop. */
-    s_echo_turn = false;
-    s_echo_cancel_next = false;
+    s_echo_listen_until_us = esp_timer_get_time() + (int64_t)BARGE_TAIL_MS * 1000;
+    s_gain_hold_until_us = s_echo_listen_until_us;
+    if (!s_user_noted) {
+        s_echo_turn = true;
+        s_echo_turn_us = esp_timer_get_time();
+    } else {
+        s_echo_turn = false;
+        s_echo_cancel_next = false;
+    }
     if (s_awaiting_answer && s_answer_playing) {
         /* They talked over the Grok Bot answer itself: it is over. One
          * still on its way stays owed (Dec 18: keep talking while it

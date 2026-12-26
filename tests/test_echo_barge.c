@@ -160,6 +160,37 @@ static void test_tail_skipped_after_barge(void)
     expect("next reply gets its tail guard", barge_echo_guard(&b, MS(2500)));
 }
 
+static void test_echo_listen_window(void)
+{
+    barge_t b;
+    fresh(&b, 0);
+    frame(&b, 1000, true, -1, 0, 0, 7000);
+    frame(&b, 1032, false, -1, 0, 0, 0);
+    expect("echo listen stays up through the tail", barge_echo_listen(&b, MS(1032 + BARGE_TAIL_MS - 1)));
+    expect("echo listen ends with the tail", !barge_echo_listen(&b, MS(1032 + BARGE_TAIL_MS)));
+
+    fresh(&b, 0);
+    barge_ref_track(&b, MS(900), FRAME, 7013);
+    frame(&b, 1000, true, -1, 1, 800, 7013);
+    frame(&b, 1032, false, -1, 1, 800, 0);
+    expect("residual echo after playback is not the person",
+           !barge_user_speech(&b, MS(1064), FRAME, true, false, false, false, 800, 0));
+    expect("loud speech after playback is the person",
+           barge_user_speech(&b, MS(1096), FRAME, true, false, false, false, 5000, 0));
+
+    fresh(&b, 0);
+    int at = -1;
+    for (int t = 1000; t < 3000 && at < 0; t += FRAME) {
+        if (frame(&b, t, true, -1, 1, 5000, 1000)) {
+            at = t;
+        }
+    }
+    expect("barge fired for the echo listen test", at >= 0);
+    frame(&b, at + FRAME, false, -1, 1, 5000, 0);
+    expect("barge-in still opens the echo listen window", barge_echo_listen(&b, MS(at + 2 * FRAME)));
+    expect("barge-in still skips the uplink tail", !barge_echo_guard(&b, MS(at + 2 * FRAME)));
+}
+
 static void test_aec_ref(void)
 {
     expect("delay from the default TX queue",
@@ -275,6 +306,7 @@ int main(void)
     test_drain_block();
     test_tail();
     test_tail_skipped_after_barge();
+    test_echo_listen_window();
     test_aec_ref();
     test_aec_ref_clear();
     if (g_failed) {

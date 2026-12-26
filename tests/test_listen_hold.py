@@ -66,6 +66,7 @@ bool voice_client_tool_reply_owed(void) { return false; }
 bool voice_client_reply_owed(void) { return false; }
 void voice_client_continue_turn(void) { g_continues++; }
 void voice_client_resume_reply(void) {}
+void voice_client_note_user_speech(void) {}
 bool audio_pipeline_playback_busy(void) { return false; }
 void ui_eyes_set_state(groky_state_t state) { (void)state; }
 void ux_status_note_turn(ux_turn_t result, int64_t now_ms) { (void)result; (void)now_ms; }

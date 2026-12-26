@@ -204,7 +204,7 @@ menu "Groky"
         bool "Very aggressive AEC echo suppression"
         default n
         help
-            esp-sr AEC_NLP_LEVEL_VERYAGGR instead of the default AGGR.
+            esp-sr AEC_NLP_LEVEL_VERYAGGR instead of AGGR.
             More echo suppression while Groky talks, but it can also
             swallow a person talking over Groky. Try only if the
             aligned reference still leaks echo.

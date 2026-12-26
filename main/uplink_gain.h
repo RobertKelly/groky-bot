@@ -23,6 +23,7 @@ typedef struct {
 void uplink_gain_reset(uplink_gain_t *gain);
 /* In place. Fast attack, slow release, noise gate, saturating int16. */
 void uplink_gain_process(uplink_gain_t *gain, int16_t *pcm, size_t n);
+void uplink_gain_hold(uplink_gain_t *gain, int16_t *pcm, size_t n);
 float uplink_gain_db(const uplink_gain_t *gain);
 /* Tenths of a dB, suitable for a log line without a float printf. */
 int uplink_gain_db_x10(const uplink_gain_t *gain);

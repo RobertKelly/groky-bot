@@ -869,18 +869,19 @@ static void init_afe(void)
      * BSS stage ran longer than the feed period, so the feed ring filled
      * and the fetch task never blocked. Idle on that core then missed
      * the task watchdog. */
-    afe_config_t *cfg = afe_config_init(CONFIG_GROKY_AFE_INPUT_FORMAT, models, AFE_TYPE_SR, AFE_MODE_LOW_COST);
+    afe_config_t *cfg = afe_config_init(CONFIG_GROKY_AFE_INPUT_FORMAT, models, AFE_TYPE_FD, AFE_MODE_LOW_COST);
     if (cfg == NULL) {
         ESP_LOGE(TAG, "afe_config_init failed for format %s", CONFIG_GROKY_AFE_INPUT_FORMAT);
         atomic_store(&s_afe_failed, true);
         return;
     }
     cfg->aec_init = true;
-    cfg->aec_mode = AEC_MODE_FD_LOW_COST;
+    cfg->aec_mode = AEC_MODE_FD_HIGH_PERF;
+    cfg->aec_filter_length = 4;
     cfg->se_init = true;
     cfg->ns_init = false;
     cfg->agc_init = false;
-    cfg->aec_nlp_level = AEC_NLP_LEVEL_NORMAL;
+    cfg->aec_nlp_level = AEC_NLP_LEVEL_AGGR;
 #if CONFIG_GROKY_AEC_NLP_VERYAGGR
     /* Off by default: stronger echo suppression also eats barge-in speech. */
     cfg->aec_nlp_level = AEC_NLP_LEVEL_VERYAGGR;
@@ -918,7 +919,7 @@ static void init_afe(void)
     }
     atomic_store(&s_afe_ready, true);
     ESP_LOGI(TAG,
-             "AFE ready, format %s, feed %d x %d, fetch %d, mics %d refs %d, full-duplex low-cost AEC NLP %s, BSS beamforming, VAD_MODE_0",
+             "AFE ready, format %s, feed %d x %d, fetch %d, mics %d refs %d, full-duplex high-perf AEC NLP %s, BSS beamforming, VAD_MODE_0",
              CONFIG_GROKY_AFE_INPUT_FORMAT,
              s_afe->get_feed_chunksize(s_afe_data),
              s_afe->get_feed_channel_num(s_afe_data),
@@ -927,7 +928,7 @@ static void init_afe(void)
 #if CONFIG_GROKY_AEC_NLP_VERYAGGR
              "VERYAGGR"
 #else
-             "NORMAL"
+             "AGGR"
 #endif
              );
 }
