@@ -360,6 +360,17 @@ void groky_alerts_tick(int voice_state, groky_alerts_view_t *view)
     taskEXIT_CRITICAL(&s_lock);
 }
 
+bool groky_alerts_alarm_ringing(void)
+{
+    if (s_state == NULL) {
+        return false;
+    }
+    taskENTER_CRITICAL(&s_lock);
+    bool ringing = alarm_store_ringing(&s_state->alarms);
+    taskEXIT_CRITICAL(&s_lock);
+    return ringing;
+}
+
 bool groky_alerts_tap(int voice_state)
 {
     (void)voice_state;

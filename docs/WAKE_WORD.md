@@ -17,7 +17,7 @@ Each JSON file is a microWakeWord (v2 manifest format) file. The shipped `hey_gr
   "trained_languages": ["en"],
   "version": 2,
   "micro": {
-    "probability_cutoff": 0.89,
+    "probability_cutoff": 0.915,
     "sliding_window_size": 5,
     "feature_step_size": 10,
     "tensor_arena_size": 32000,
@@ -57,11 +57,11 @@ At most three models run together. Host tests still run if the binaries are abse
 
 This tree includes the trained `hey_groky` and `hey_grok_bot` pairs. The optional `hey_grok` model is not included in this build.
 
-The shipped `hey_groky` pair is the v4 model. Held-out streaming eval at cutoff 0.89: 98.4% recall on "grock-ee" pronunciations and 0.493 false accepts/hour overall across 6.085 negative hours.
+The shipped `hey_groky` pair is the v4 model. The shipped cutoff is 0.915. Held-out streaming eval at cutoff 0.89: 98.4% recall on "grock-ee" pronunciations and 0.493 false accepts/hour overall across 6.085 negative hours.
 
 | Stem | Phrase | Cutoff | Window | Arena | `.tflite` SHA-256 | `.json` SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `hey_groky` | Hey Groky | 0.89 | 5 | 32000 | `42ceb554c79b32ae4daf28c474176951e487f82f7ad7c9e18d8aad4dd21d1cab` | `9730d2b1d5d809acc4100308b237283f873adc9183714db11ffc95e25c1dda36` |
+| `hey_groky` | Hey Groky | 0.915 | 5 | 32000 | `42ceb554c79b32ae4daf28c474176951e487f82f7ad7c9e18d8aad4dd21d1cab` | `77fe6017ec9454829d6452f111c673f4d5bbb445709f9a54076c2c17adf526c7` |
 | `hey_grok_bot` | Hey Grok Bot | 0.97 | 5 | 32000 | `0cecc83ba255e1063a5894a5ffaf933bfc51a767f1ecfd33bef22ad263f58a8c` | `f798b3a71a0f87e0cc2c26c0a6867a0ea9b305032c1e3a271a6e8d59a75ac580` |
 
 ## Swap or add a model

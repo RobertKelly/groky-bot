@@ -53,6 +53,7 @@ typedef struct {
 void groky_alerts_tick(int voice_state, groky_alerts_view_t *view);
 /* Single tap: snooze a ringing alarm. False otherwise (the tap does what
  * it did). voice_state is unused. */
+bool groky_alerts_alarm_ringing(void);
 bool groky_alerts_tap(int voice_state);
 /* Double tap: dismiss a ringing or snoozed alarm. False otherwise (DND
  * toggle). voice_state is unused. */

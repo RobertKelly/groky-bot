@@ -13,8 +13,8 @@
  *   one finger elsewhere, held 2.0 s                -> settings (fallback
  *       when the panel reports one point)
  *   tap                                             -> stop a ringing timer,
- *       a pending Grok Bot wait or a reply at once; otherwise wait 350 ms
- *       for a second tap
+ *       a pending Grok Bot wait, a reply or a listening turn at once;
+ *       otherwise wait 350 ms for a second tap
  *   double tap                                      -> mic mute / DND toggle
  *   stroke of 80 px or more                         -> swipe (colour/shape)
  *
@@ -57,7 +57,7 @@ enum {
     TG_F_PRESS = 1u << 7,       /* finger went down */
     TG_F_TAP = 1u << 8,         /* release that is a tap (first or second) */
     TG_F_SINGLE = 1u << 9,      /* a tap with no second tap inside 350 ms */
-    TG_F_DOUBLE = 1u << 10,     /* second tap inside 350 ms */
+    TG_F_DOUBLE = 1u << 10,     /* second tap whose press landed inside 350 ms */
     TG_F_SWIPE = 1u << 11,      /* dx, dy hold the stroke */
     TG_F_CONSUMED = 1u << 12,   /* volume or multi-touch owns this touch */
     TG_F_MULTI = 1u << 13,      /* a second finger arrived */
@@ -78,6 +78,8 @@ typedef struct {
     int64_t tick_ms;
     int64_t release_ms; /* volume release, for the fade */
     bool wait_tap;
+    bool second_armed;
+    bool single_done;
     int64_t tap_ms;
     int tap_x, tap_y;
 } touch_gesture_t;
@@ -96,20 +98,22 @@ void tg_set_volume(touch_gesture_t *g, int volume);
 bool tg_in_right_edge(int x, int y);
 /* One poll. points is the controller's finger count (GT911 touch_cnt). */
 tg_out_t tg_step(touch_gesture_t *g, bool down, int x, int y, int points, int64_t now_ms);
-/* Drop a pending single tap (it was used to stop something). */
 void tg_cancel_wait(touch_gesture_t *g);
+void tg_consume_single(touch_gesture_t *g);
 /* Opacity 0..255 of the volume rim arc. */
 int tg_volume_alpha(const touch_gesture_t *g, int64_t now_ms);
 
 /* What a single tap does. A ringing timer is silenced and never starts
- * listening; a pending Grok Bot wait and a reply are cancelled. Those act
- * on release, without waiting out the double-tap window. */
+ * listening; a pending Grok Bot wait, a reply and a listening turn are
+ * stopped. Those act on release, without waiting out the double-tap
+ * window. The window stays open so a second tap can still toggle DND. */
 typedef enum {
-    TG_TAP_TALK = 0,     /* start or end listening */
-    TG_TAP_STOP_TIMER,   /* silence and clear the ringing timer */
-    TG_TAP_CANCEL_WAIT,  /* drop the pending Grok Bot answer */
-    TG_TAP_CANCEL_REPLY, /* stop speaking or thinking */
-    TG_TAP_MUTED,        /* DND: only a small reaction */
+    TG_TAP_TALK = 0,      /* start listening from idle */
+    TG_TAP_STOP_TIMER,    /* silence and clear the ringing timer */
+    TG_TAP_CANCEL_WAIT,   /* drop the pending Grok Bot answer */
+    TG_TAP_CANCEL_REPLY,  /* stop speaking or thinking */
+    TG_TAP_STOP_LISTEN,   /* end the listening turn and go idle */
+    TG_TAP_MUTED,         /* DND: only a small reaction */
 } tg_tap_t;
 
 typedef struct {
@@ -121,3 +125,4 @@ typedef struct {
 
 tg_tap_t tg_resolve_tap(const tg_tap_ctx_t *ctx);
 bool tg_tap_is_instant(tg_tap_t tap);
+bool tg_double_tap_stops_turn(const tg_tap_ctx_t *ctx);
