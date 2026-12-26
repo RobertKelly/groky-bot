@@ -33,6 +33,56 @@ NEW_CREATE = (
 OLD_DELETE = "    vTaskDelete(NULL);"
 NEW_DELETE = "    vTaskDeleteWithCaps(NULL);"
 INCLUDE = '#include "freertos/idf_additions.h"\n#include "esp_heap_caps.h"\n'
+OLD_DISPATCH = (
+    "        esp_websocket_client_dispatch_event(client, WEBSOCKET_EVENT_DATA, client->rx_buffer, rlen);\n"
+    "\n"
+    "        client->payload_offset += rlen;\n"
+    "    } while (client->payload_offset < client->payload_len);"
+)
+NEW_DISPATCH = (
+    "        xSemaphoreGiveRecursive(client->lock);\n"
+    "        esp_websocket_client_dispatch_event(client, WEBSOCKET_EVENT_DATA, client->rx_buffer, rlen);\n"
+    "        if (xSemaphoreTakeRecursive(client->lock, portMAX_DELAY) != pdPASS) {\n"
+    "            esp_websocket_free_buf(client, false);\n"
+    "            return ESP_FAIL;\n"
+    "        }\n"
+    "        if (!client->run || client->transport == NULL) {\n"
+    "            esp_websocket_free_buf(client, false);\n"
+    "            return ESP_FAIL;\n"
+    "        }\n"
+    "\n"
+    "        client->payload_offset += rlen;\n"
+    "        if (client->payload_offset < client->payload_len) {\n"
+    "            xSemaphoreGiveRecursive(client->lock);\n"
+    "            taskYIELD();\n"
+    "            if (xSemaphoreTakeRecursive(client->lock, portMAX_DELAY) != pdPASS) {\n"
+    "                esp_websocket_free_buf(client, false);\n"
+    "                return ESP_FAIL;\n"
+    "            }\n"
+    "        }\n"
+    "    } while (client->payload_offset < client->payload_len);"
+)
+OLD_RECV = (
+    "            } else if (read_select > 0) {\n"
+    "                xSemaphoreTakeRecursive(client->lock, lock_timeout);\n"
+    "                if (esp_websocket_client_recv(client) == ESP_FAIL) {\n"
+    "                    ESP_LOGE(TAG, \"Error receive data\");\n"
+    "                    esp_websocket_client_abort_connection(client, WEBSOCKET_ERROR_TYPE_TCP_TRANSPORT);\n"
+    "                }\n"
+    "                xSemaphoreGiveRecursive(client->lock);\n"
+    "            } else {"
+)
+NEW_RECV = (
+    "            } else if (read_select > 0) {\n"
+    "                xSemaphoreTakeRecursive(client->lock, lock_timeout);\n"
+    "                if (esp_websocket_client_recv(client) == ESP_FAIL) {\n"
+    "                    ESP_LOGE(TAG, \"Error receive data\");\n"
+    "                    esp_websocket_client_abort_connection(client, WEBSOCKET_ERROR_TYPE_TCP_TRANSPORT);\n"
+    "                }\n"
+    "                xSemaphoreGiveRecursive(client->lock);\n"
+    "                taskYIELD();\n"
+    "            } else {"
+)
 
 
 def patch_one(path: Path) -> None:
@@ -46,6 +96,12 @@ def patch_one(path: Path) -> None:
         changed = True
     if "idf_additions.h" not in text:
         text = text.replace('#include "freertos/task.h"\n', '#include "freertos/task.h"\n' + INCLUDE, 1)
+        changed = True
+    if OLD_DISPATCH in text:
+        text = text.replace(OLD_DISPATCH, NEW_DISPATCH, 1)
+        changed = True
+    if OLD_RECV in text:
+        text = text.replace(OLD_RECV, NEW_RECV, 1)
         changed = True
     if changed:
         path.write_text(text)

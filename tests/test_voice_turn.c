@@ -197,26 +197,48 @@ static void test_liveness(void)
 
 static void test_send_lock_busy(void)
 {
-    expect("sent bytes are done", voice_turn_send_verdict(512, true, false, 0) == VOICE_SEND_DONE);
-    expect("empty send is done", voice_turn_send_verdict(0, true, false, 0) == VOICE_SEND_DONE);
-    expect("lock timeout on a live socket retries", voice_turn_send_verdict(-1, true, false, 0) == VOICE_SEND_RETRY);
+    expect("sent bytes are done", voice_turn_send_verdict(512, true, false, 0, false) == VOICE_SEND_DONE);
+    expect("empty send is done", voice_turn_send_verdict(0, true, false, 0, false) == VOICE_SEND_DONE);
+    expect("lock timeout on a live socket retries",
+           voice_turn_send_verdict(-1, true, false, 0, false) == VOICE_SEND_RETRY);
     expect("second lock timeout still retries",
-           voice_turn_send_verdict(-1, true, false, VOICE_SEND_BUSY_TRIES_MAX - 2) == VOICE_SEND_RETRY);
+           voice_turn_send_verdict(-1, true, false, VOICE_SEND_BUSY_TRIES_MAX - 2, false) == VOICE_SEND_RETRY);
     expect("busy tries are bounded",
-           voice_turn_send_verdict(-1, true, false, VOICE_SEND_BUSY_TRIES_MAX - 1) == VOICE_SEND_LOST);
+           voice_turn_send_verdict(-1, true, false, VOICE_SEND_BUSY_TRIES_MAX - 1, false) == VOICE_SEND_LOST);
     expect("bound is a few tries, not forever", VOICE_SEND_BUSY_TRIES_MAX >= 2 && VOICE_SEND_BUSY_TRIES_MAX <= 4);
-    expect("not connected is socket loss", voice_turn_send_verdict(-1, false, false, 0) == VOICE_SEND_LOST);
-    expect("transport write error is socket loss", voice_turn_send_verdict(-1, false, true, 0) == VOICE_SEND_LOST);
-    expect("disconnect event seen is socket loss", voice_turn_send_verdict(-1, true, true, 0) == VOICE_SEND_LOST);
-    expect("negative tries count as none", voice_turn_send_verdict(-1, true, false, -5) == VOICE_SEND_RETRY);
+    expect("not connected is socket loss", voice_turn_send_verdict(-1, false, false, 0, false) == VOICE_SEND_LOST);
+    expect("transport write error is socket loss",
+           voice_turn_send_verdict(-1, false, true, 0, false) == VOICE_SEND_LOST);
+    expect("disconnect event seen is socket loss",
+           voice_turn_send_verdict(-1, true, true, 0, false) == VOICE_SEND_LOST);
+    expect("negative tries count as none", voice_turn_send_verdict(-1, true, false, -5, false) == VOICE_SEND_RETRY);
     int tries = 0;
     voice_send_t v;
-    while ((v = voice_turn_send_verdict(-1, true, false, tries)) == VOICE_SEND_RETRY) {
+    while ((v = voice_turn_send_verdict(-1, true, false, tries, false)) == VOICE_SEND_RETRY) {
         tries++;
     }
     expect("a wedged lock reconnects after the bound", v == VOICE_SEND_LOST && tries == VOICE_SEND_BUSY_TRIES_MAX - 1);
     expect("busy then sent is done, no reconnect", !voice_turn_send_should_reconnect(512) &&
-                                                       voice_turn_send_verdict(512, true, false, 1) == VOICE_SEND_DONE);
+                                                       voice_turn_send_verdict(512, true, false, 1, false) ==
+                                                           VOICE_SEND_DONE);
+    expect("inbound audio keeps the socket live", voice_turn_rx_live(2000000, 600000));
+    expect("stale inbound is not live", !voice_turn_rx_live(2000000, 2000000 - (int64_t)VOICE_RX_LIVE_MS * 1000));
+    expect("no inbound yet is not live", !voice_turn_rx_live(2000000, 0));
+    expect("lock timeout while inbound audio is live still retries",
+           voice_turn_send_verdict(-1, true, false, 0, true) == VOICE_SEND_RETRY);
+    expect("busy lock while inbound audio is live keeps the session",
+           voice_turn_send_verdict(-1, true, false, VOICE_SEND_BUSY_TRIES_MAX - 1, true) == VOICE_SEND_BUSY);
+    expect("a live busy lock does not reconnect",
+           voice_turn_send_busy_keeps_session(VOICE_SEND_BUSY) &&
+               !voice_turn_send_busy_keeps_session(VOICE_SEND_LOST));
+    expect("disconnect still loses the session while inbound was live",
+           voice_turn_send_verdict(-1, false, false, 0, true) == VOICE_SEND_LOST);
+    tries = 0;
+    while ((v = voice_turn_send_verdict(-1, true, false, tries, true)) == VOICE_SEND_RETRY) {
+        tries++;
+    }
+    expect("a live inbound burst never turns a busy lock into socket loss",
+           v == VOICE_SEND_BUSY && tries == VOICE_SEND_BUSY_TRIES_MAX - 1);
 }
 
 static void test_idle_and_one_wake(void)

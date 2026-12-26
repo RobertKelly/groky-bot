@@ -73,14 +73,19 @@ bool voice_turn_ready_timed_out(bool connected, bool session_ready, int64_t conn
 bool voice_turn_send_should_reconnect(int sent_bytes);
 
 #define VOICE_SEND_BUSY_TRIES_MAX 3
+#define VOICE_RX_LIVE_MS 1500
 
 typedef enum {
     VOICE_SEND_DONE = 0,
     VOICE_SEND_RETRY,
     VOICE_SEND_LOST,
+    VOICE_SEND_BUSY,
 } voice_send_t;
 
-voice_send_t voice_turn_send_verdict(int sent_bytes, bool ws_connected, bool loss_seen, int busy_tries);
+bool voice_turn_rx_live(int64_t now_us, int64_t last_rx_us);
+voice_send_t voice_turn_send_verdict(int sent_bytes, bool ws_connected, bool loss_seen, int busy_tries,
+                                     bool rx_live);
+bool voice_turn_send_busy_keeps_session(voice_send_t verdict);
 int voice_turn_next_backoff_ms(int backoff_ms);
 
 bool voice_turn_uplink_allowed(voice_phase_t phase);
