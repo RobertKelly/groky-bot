@@ -922,6 +922,18 @@ static void init_afe(void)
         atomic_store(&s_afe_failed, true);
         return;
     }
+    if (s_afe->enable_aec == NULL) {
+        ESP_LOGE(TAG, "AFE enable_aec missing");
+        atomic_store(&s_afe_failed, true);
+        return;
+    }
+    int aec_on = s_afe->enable_aec(s_afe_data);
+    ESP_LOGI(TAG, "AFE enable_aec returned %d", aec_on);
+    if (aec_on != 1) {
+        ESP_LOGE(TAG, "AFE AEC did not enable");
+        atomic_store(&s_afe_failed, true);
+        return;
+    }
     atomic_store(&s_afe_ready, true);
     if (s_afe->print_pipeline != NULL) {
         s_afe->print_pipeline(s_afe_data);
