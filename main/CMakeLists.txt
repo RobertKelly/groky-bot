@@ -87,6 +87,7 @@ idf_component_register(
         "handoff_pace.c"
         "handoff_ack.c"
         "barge.c"
+        "afe_pcm.c"
         "aec_ref.c"
         "play_pcm.c"
         "uplink_gain.c"

@@ -106,6 +106,8 @@ typedef struct {
     int peak[4];
     uint32_t n;
     uint32_t words[8];
+    uint64_t feed_ref_sq;
+    int feed_ref_peak;
     bool mic_muted;
     bool spk_muted;
 } audio_diag_snap_t;
@@ -173,6 +175,8 @@ static void audio_diag_task(void *arg)
         ESP_LOGI(TAG, "slot0 rms %u peak %d, slot1 rms %u peak %d, slot2 rms %u peak %d, slot3 rms %u peak %d, mute %d spk_mute %d",
                  (unsigned)rms[0], snap.peak[0], (unsigned)rms[1], snap.peak[1], (unsigned)rms[2], snap.peak[2],
                  (unsigned)rms[3], snap.peak[3], snap.mic_muted ? 1 : 0, snap.spk_muted ? 1 : 0);
+        ESP_LOGI(TAG, "afe feed ref rms %u peak %d", (unsigned)diag_isqrt(snap.n > 0 ? snap.feed_ref_sq / snap.n : 0),
+                 snap.feed_ref_peak);
         ESP_LOGI(TAG, "words %08lx %08lx %08lx %08lx %08lx %08lx %08lx %08lx",
                  (unsigned long)snap.words[0], (unsigned long)snap.words[1], (unsigned long)snap.words[2],
                  (unsigned long)snap.words[3], (unsigned long)snap.words[4], (unsigned long)snap.words[5],
@@ -181,6 +185,8 @@ static void audio_diag_task(void *arg)
         ESP_LOGI(TAG, "raw mic1 rms %u peak %d, mic2 rms %u peak %d, ref rms %u peak %d, mute %d spk_mute %d",
                  (unsigned)rms[0], snap.peak[0], (unsigned)rms[1], snap.peak[1], (unsigned)rms[2], snap.peak[2],
                  snap.mic_muted ? 1 : 0, snap.spk_muted ? 1 : 0);
+        ESP_LOGI(TAG, "afe feed ref rms %u peak %d", (unsigned)diag_isqrt(snap.n > 0 ? snap.feed_ref_sq / snap.n : 0),
+                 snap.feed_ref_peak);
 #endif
     }
 }
@@ -902,6 +908,7 @@ static void init_afe(void)
     cfg->fixed_first_channel = false;
     cfg->fixed_output_channel = false;
     afe_config_check(cfg);
+    afe_config_print(cfg);
 
     s_afe = esp_afe_handle_from_config(cfg);
     if (s_afe == NULL || s_afe->create_from_config == NULL) {
@@ -920,6 +927,9 @@ static void init_afe(void)
         return;
     }
     atomic_store(&s_afe_ready, true);
+    if (s_afe->print_pipeline != NULL) {
+        s_afe->print_pipeline(s_afe_data);
+    }
     ESP_LOGI(TAG,
              "AFE ready, format %s, feed %d x %d, fetch %d, mics %d refs %d, full-duplex high-perf AEC NLP %s, BSS beamforming, VAD_MODE_0",
              CONFIG_GROKY_AFE_INPUT_FORMAT,
@@ -1193,6 +1203,8 @@ static void audio_task(void *arg)
         static int64_t diag_us;
         static uint64_t sum_sq[4];
         static int peak[4];
+        static uint64_t feed_ref_sq;
+        static int feed_ref_peak;
         static uint32_t diag_n;
         static uint32_t raw_words[8];
 #endif
@@ -1243,6 +1255,15 @@ static void audio_task(void *arg)
 #endif
                 }
                 feed[i * channels + ch] = sample;
+#if CONFIG_GROKY_AUDIO_DIAG
+                if (ch == channels - 1) {
+                    int mag = sample < 0 ? -sample : sample;
+                    feed_ref_sq += (uint64_t)mag * (uint64_t)mag;
+                    if (mag > feed_ref_peak) {
+                        feed_ref_peak = mag;
+                    }
+                }
+#endif
 #if CONFIG_GROKY_AUDIO_DIAG && !CONFIG_GROKY_MIC_SLOT_SCAN
                 if (ch < 3) {
                     int mag = sample < 0 ? -sample : sample;
@@ -1271,11 +1292,15 @@ static void audio_task(void *arg)
                 snap.words[w] = raw_words[w];
             }
             snap.n = diag_n;
+            snap.feed_ref_sq = feed_ref_sq;
+            snap.feed_ref_peak = feed_ref_peak;
             snap.mic_muted = mic_muted;
             snap.spk_muted = atomic_load(&s_muted);
             diag_publish(&snap);
             sum_sq[0] = sum_sq[1] = sum_sq[2] = sum_sq[3] = 0;
             peak[0] = peak[1] = peak[2] = peak[3] = 0;
+            feed_ref_sq = 0;
+            feed_ref_peak = 0;
             diag_n = 0;
             diag_us = now;
         }

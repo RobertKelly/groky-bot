@@ -32,6 +32,7 @@ C_TESTS = [
     (["tests/test_console_input.c", "main/console_input.c"], ["-Wextra"]),
     (["tests/test_preroll.c", "main/preroll.c"], []),
     (["tests/test_convo.c", "main/convo.c"], []),
+    (["tests/test_afe_pcm.c", "main/afe_pcm.c"], []),
     (["tests/test_barge.c", "main/barge.c"], []),
     (["tests/test_echo_barge.c", "main/barge.c", "main/aec_ref.c"], []),
     (["tests/test_barge_stop.c", "main/barge.c", "main/play_ring.c", "main/aec_ref.c"], []),
