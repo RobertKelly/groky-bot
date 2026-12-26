@@ -887,7 +887,7 @@ static void init_afe(void)
     cfg->se_init = false;
     cfg->ns_init = false;
     cfg->agc_init = false;
-    cfg->aec_nlp_level = AEC_NLP_LEVEL_AGGR;
+    cfg->aec_nlp_level = AEC_NLP_LEVEL_NORMAL;
 #if CONFIG_GROKY_AEC_NLP_VERYAGGR
     /* Off by default: stronger echo suppression also eats barge-in speech. */
     cfg->aec_nlp_level = AEC_NLP_LEVEL_VERYAGGR;
@@ -940,7 +940,7 @@ static void init_afe(void)
 #if CONFIG_GROKY_AEC_NLP_VERYAGGR
              "VERYAGGR"
 #else
-             "AGGR"
+             "NORMAL"
 #endif
              );
 }
