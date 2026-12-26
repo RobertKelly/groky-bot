@@ -1,0 +1,34 @@
+dependencies:
+  idf:
+    version: ">=5.5.5"
+
+  # Waveshare's published BSP. Their XC examples pin 3.0.1.
+  waveshare/esp32_p4_wifi6_touch_lcd_xc: "3.0.1"
+
+  # Matches the BSP's `esp_codec_dev ~1.5` range. 1.5.11 is the newest 1.5.
+  espressif/esp_codec_dev: "1.5.11"
+
+  espressif/esp-sr: "2.6.2"
+
+  # Hosted Wi-Fi over the onboard ESP32-C6. Ranges match Waveshare example 04
+  # for ESP-IDF 5.5 (6.x uses a different pair).
+  espressif/esp_wifi_remote: "0.14.*"
+  espressif/esp_hosted: "1.4.*"
+
+  # Moved out of ESP-IDF into the component registry. 1.8.0 is the current
+  # release and matches IDF 5.5.6 (the redirect helper it uses landed in 5.5).
+  espressif/esp_websocket_client: "1.8.0"
+
+  # BSP allows lvgl 8 or 9. The display header uses the v9 `lv_display_t` name.
+  lvgl/lvgl: "^9.2.0"
+
+  # LittleFS for the storage partition (subtype 0x83). Sounds live
+  # here and fall back to copies linked into the app.
+  joltwallet/littlefs: "1.16.1"
+
+  # microWakeWord "Hey Groky" / "Hey Grok Bot" (wake_word.c, micro_wake.cc). TFLite Micro
+  # with esp-nn kernels for the ESP32-P4; 1.4.4 needs IDF >= 5.1.
+  espressif/esp-tflite-micro: "1.4.4"
+  # ESPHome's fork of the TFLite Micro audio frontend (micro_frontend),
+  # the feature generator every microWakeWord model is trained on.
+  esphome/esp-micro-speech-features: "1.2.3"

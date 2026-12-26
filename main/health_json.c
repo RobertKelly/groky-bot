@@ -1,0 +1,84 @@
+#include "health_json.h"
+
+#include <stdio.h>
+
+int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s, const char *last_rollback,
+                const char *tailnet, int tailnet_attempts, const char *last_ota_error, const char *ota_stage,
+                const health_voice_t *voice)
+{
+    int n;
+    const char *trigger = "none";
+    const char *input = "json";
+    int token_ms = 0;
+    int dns_ms = 0;
+    int tcp_ms = 0;
+    int tls_ms = 0;
+    int tls_resumed = 0;
+    int ws_ms = 0;
+    int update_ms = 0;
+    int ready_ms = 0;
+    int first_mic_ms = 0;
+    int first_play_ms = 0;
+    unsigned underruns = 0;
+    unsigned ring_low_ms = 0;
+    unsigned high_ms = 0;
+    unsigned i2s_timeouts = 0;
+    unsigned i2s_fails = 0;
+
+    if (out == NULL || cap == 0) {
+        return -1;
+    }
+    if (last_rollback == NULL) {
+        last_rollback = "";
+    }
+    if (tailnet == NULL || tailnet[0] == '\0') {
+        tailnet = "connecting";
+    }
+    if (tailnet_attempts < 0) {
+        tailnet_attempts = 0;
+    }
+    if (last_ota_error == NULL) {
+        last_ota_error = "";
+    }
+    if (ota_stage == NULL || ota_stage[0] == '\0') {
+        ota_stage = "idle";
+    }
+    if (voice != NULL) {
+        if (voice->trigger != NULL && voice->trigger[0] != '\0') {
+            trigger = voice->trigger;
+        }
+        if (voice->input_transport != NULL && voice->input_transport[0] != '\0') {
+            input = voice->input_transport;
+        }
+        token_ms = voice->token_ms;
+        dns_ms = voice->dns_ms;
+        tcp_ms = voice->tcp_ms;
+        tls_ms = voice->tls_ms;
+        tls_resumed = voice->tls_resumed;
+        ws_ms = voice->ws_ms;
+        update_ms = voice->update_ms;
+        ready_ms = voice->ready_ms;
+        first_mic_ms = voice->first_mic_ms;
+        first_play_ms = voice->first_play_ms;
+        underruns = voice->underruns;
+        ring_low_ms = voice->ring_low_ms;
+        high_ms = voice->high_ms;
+        i2s_timeouts = voice->i2s_timeouts;
+        i2s_fails = voice->i2s_fails;
+    }
+    n = snprintf(out, cap,
+                 "{\"ok\":true,\"last_reset_reason\":%d,\"uptime_s\":%u,\"last_rollback\":\"%s\",\"tailnet\":\"%s\","
+                 "\"tailnet_attempts\":%d,\"last_ota_error\":\"%s\",\"ota\":\"%s\","
+                 "\"timing\":{\"trigger\":\"%s\",\"token_ms\":%d,\"dns_ms\":%d,\"tcp_ms\":%d,\"tls_ms\":%d,"
+                 "\"tls_resumed\":%d,\"ws_ms\":%d,\"update_ms\":%d,\"ready_ms\":%d,\"first_mic_ms\":%d,"
+                 "\"first_play_ms\":%d},\"playback\":{\"underruns\":%u,\"ring_low_ms\":%u,\"high_ms\":%u,"
+                 "\"i2s_timeouts\":%u,\"i2s_fails\":%u},\"input_transport\":\"%s\"}",
+                 last_reset_reason, uptime_s, last_rollback, tailnet, tailnet_attempts, last_ota_error, ota_stage,
+                 trigger, token_ms, dns_ms, tcp_ms, tls_ms, tls_resumed, ws_ms, update_ms, ready_ms, first_mic_ms,
+                 first_play_ms, underruns, ring_low_ms, high_ms, i2s_timeouts, i2s_fails, input);
+    if (n < 0 || (size_t)n >= cap) {
+        out[0] = '\0';
+        return -1;
+    }
+    return n;
+}

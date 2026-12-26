@@ -1,0 +1,9 @@
+menu "Groky recovery"
+
+config GROKY_WIFI_PROV_POP
+    string "Provisioning proof-of-possession"
+    default "groky"
+    help
+        Must match the main app. Sent as the X-Groky-Pop header.
+
+endmenu

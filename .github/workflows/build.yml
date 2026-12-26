@@ -1,0 +1,356 @@
+name: firmware
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: firmware-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  esp32p4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      wake_models: ${{ steps.wake-models.outputs.present }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set firmware version
+        run: |
+          set -euo pipefail
+          SHA=$(git rev-parse HEAD)
+          SHORT=$(git rev-parse --short=7 HEAD)
+          DATE=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d)
+          echo "GROKY_GIT_SHA=$SHA" >> "$GITHUB_ENV"
+          echo "GROKY_VERSION=v${DATE}-${SHORT}" >> "$GITHUB_ENV"
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h
+
+      - name: Prepare cache directories
+        run: |
+          CACHE=/tmp/groky-ci-cache
+          mkdir -p "$CACHE/factory" "$CACHE/pip-cache" "$CACHE/pyvenv" "$CACHE/ccache" "$CACHE/components"
+          echo "GROKY_CI_CACHE=$CACHE" >> "$GITHUB_ENV"
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/groky-ci-cache/ccache
+          key: groky-esp32p4-ccache-idf-v5.5.6-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            groky-esp32p4-ccache-idf-v5.5.6-
+
+      - name: Restore factory firmware cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/groky-ci-cache/factory
+          key: groky-esp32p4-factory-idf-v5.5.6-${{ hashFiles('factory/**') }}
+          restore-keys: |
+            groky-esp32p4-factory-idf-v5.5.6-
+
+      - name: Restore Component Manager cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/groky-ci-cache/components
+          key: groky-esp32p4-components-idf-v5.5.6-${{ hashFiles('dependencies.lock', 'factory/dependencies.lock', 'main/idf_component.yml', 'factory/main/idf_component.yml', 'components/**/idf_component.yml') }}
+          restore-keys: |
+            groky-esp32p4-components-idf-v5.5.6-
+
+      - name: Restore pip and pyvenv caches
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /tmp/groky-ci-cache/pip-cache
+            /tmp/groky-ci-cache/pyvenv
+          key: groky-esp32p4-pyvenv-idf-v5.5.6-numpy-pillow-littlefs-0.19.2
+          restore-keys: |
+            groky-esp32p4-pyvenv-idf-v5.5.6-
+
+      - name: Host tests
+        run: |
+          set -e
+          docker run --rm             -v "${{ github.workspace }}:/project"             -v "$GROKY_CI_CACHE:/ci-cache"             -v "$GROKY_CI_CACHE/pyvenv:/ci-venv"             -v "$GROKY_CI_CACHE/pip-cache:/root/.cache/pip"             -w /project             --entrypoint ""             espressif/idf:v5.5.6             bash -c 'set -e
+              gcc --version | head -n 1
+              if [ ! -x /ci-venv/bin/python3 ]; then
+                python3 -m venv /ci-venv
+              fi
+              if ! /ci-venv/bin/python3 -c "import numpy, PIL, littlefs" 2>/dev/null; then
+                /ci-venv/bin/pip install -q --only-binary=littlefs-python numpy pillow "littlefs-python==0.19.2"
+              fi
+              export PATH="/ci-venv/bin:$PATH"
+              export IDF_PATH="${IDF_PATH:-/opt/esp/idf}"
+              python3 tests/run_host_tests.py'
+
+      - name: Check wake models
+        id: wake-models
+        run: |
+          set -euo pipefail
+          set +e
+          python3 tools/pack_wake_models.py --status > /tmp/wake-models.json
+          status=$?
+          set -e
+          cat /tmp/wake-models.json
+          if [ "$status" -eq 0 ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          elif [ "$status" -eq 2 ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "Wake models are absent from assets/wake. Host tests ran. A flashable firmware image needs the trained hey_groky and hey_grok_bot .tflite/.json pairs."
+          else
+            echo "Wake model pack check failed."
+            exit "$status"
+          fi
+
+      - name: Build with espressif/idf v5.5.6
+        if: steps.wake-models.outputs.present == 'true'
+        run: |
+          set -e
+          docker run --rm             -e IDF_CCACHE_ENABLE=1             -e CCACHE_DIR=/ccache             -e CCACHE_MAXSIZE=1.5G             -e CCACHE_BASEDIR=/project             -e CCACHE_NOHASHDIR=true             -e CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime,file_macro,locale,pch_defines             -e CCACHE_COMPILERCHECK=content             -e GROKY_VERSION             -e GROKY_GIT_SHA             -v "${{ github.workspace }}:/project"             -v "$GROKY_CI_CACHE:/ci-cache"             -v "$GROKY_CI_CACHE/ccache:/ccache"             -v "$GROKY_CI_CACHE/components:/root/.cache/Espressif/ComponentManager"             -v "$GROKY_CI_CACHE/pip-cache:/root/.cache/pip"             -w /project             --entrypoint ""             espressif/idf:v5.5.6             bash -c 'set -e
+              . /opt/esp/idf/export.sh
+              pip install -q --only-binary=littlefs-python "littlefs-python==0.19.2"
+              python3 tools/face/check_bake_deps.py
+
+              restore_or_build_factory() {
+                local dir="$1"
+                local khash
+                khash=$(cd "$dir/factory" && find . -type f ! -path "./build/*" ! -name sdkconfig | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)
+                local cached="/ci-cache/factory/$khash/groky_factory.bin"
+                if [ -f "$cached" ]; then
+                  echo "[$dir] factory cache hit ($khash)"
+                  mkdir -p "$dir/factory/build"
+                  cp "$cached" "$dir/factory/build/groky_factory.bin"
+                else
+                  echo "[$dir] factory cache miss ($khash) — building"
+                  (cd "$dir/factory" && idf.py set-target esp32p4 && idf.py build)
+                  mkdir -p "/ci-cache/factory/$khash"
+                  cp "$dir/factory/build/groky_factory.bin" "$cached"
+                fi
+              }
+
+              cd /project
+              rm -rf /project/build
+              GROKY_STORAGE_PACK_ONLY=1 python3 tools/build_storage.py
+              idf.py set-target esp32p4
+              idf.py build
+              python3 tools/check_dma_map.py build/groky.map build/groky.bin
+              restore_or_build_factory /project
+              python3 tools/check_hosted_mempool.py
+              python3 tools/pack_usb_image.py
+              python3 tools/check_image_sizes.py --app build/groky.bin --factory factory/build/groky_factory.bin --model build/srmodels/srmodels.bin
+              mkdir -p /project/dist/groky-esp32p4
+              cp build/groky-flash.bin                  build/bootloader/bootloader.bin                  build/partition_table/partition-table.bin                  build/ota_data_initial.bin                  build/groky.bin                  build/srmodels/srmodels.bin                  factory/build/groky_factory.bin                  build/flasher_args.json                  build/flash_args                  assets/storage.bin                  /project/dist/groky-esp32p4/
+              mv /project/dist/groky-esp32p4/groky_factory.bin /project/dist/groky-esp32p4/factory.bin
+              chmod -R a+rwX /project/dist /project/assets
+              rm -rf /project/build /project/factory/build /project/managed_components /project/factory/managed_components
+
+              ccache -s | head -n 12'
+
+      - name: Make CI caches readable by the runner
+        id: cache-ready
+        if: always()
+        run: |
+          CACHE=/tmp/groky-ci-cache
+          mkdir -p "$CACHE/factory" "$CACHE/pip-cache" "$CACHE/pyvenv" "$CACHE/ccache" "$CACHE/components"
+          sudo chown -R "$(id -u):$(id -g)" "$CACHE"
+          sudo chmod -R a+rwX "$CACHE"
+          if [ -d "$CACHE/factory" ]; then
+            ls -1dt "$CACHE/factory"/* 2>/dev/null | tail -n +4 | xargs -r rm -rf
+          fi
+          factory=false
+          components=false
+          pyvenv=false
+          ccache=false
+          if find "$CACHE/factory" -name groky_factory.bin 2>/dev/null | grep -q .; then
+            factory=true
+          fi
+          if [ -d "$CACHE/components" ] && [ -n "$(ls -A "$CACHE/components" 2>/dev/null)" ]; then
+            components=true
+          fi
+          if [ -x "$CACHE/pyvenv/bin/python3" ]; then
+            pyvenv=true
+          fi
+          if [ -d "$CACHE/ccache" ] && [ -n "$(ls -A "$CACHE/ccache" 2>/dev/null)" ]; then
+            ccache=true
+          fi
+          echo "factory=$factory" >> "$GITHUB_OUTPUT"
+          echo "components=$components" >> "$GITHUB_OUTPUT"
+          echo "pyvenv=$pyvenv" >> "$GITHUB_OUTPUT"
+          echo "ccache=$ccache" >> "$GITHUB_OUTPUT"
+
+      - name: Save ccache
+        if: always() && steps.cache-ready.outputs.ccache == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/groky-ci-cache/ccache
+          key: groky-esp32p4-ccache-idf-v5.5.6-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Save factory firmware cache
+        if: always() && steps.cache-ready.outputs.factory == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/groky-ci-cache/factory
+          key: groky-esp32p4-factory-idf-v5.5.6-${{ hashFiles('factory/**') }}
+
+      - name: Save Component Manager cache
+        if: always() && steps.cache-ready.outputs.components == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/groky-ci-cache/components
+          key: groky-esp32p4-components-idf-v5.5.6-${{ hashFiles('dependencies.lock', 'factory/dependencies.lock', 'main/idf_component.yml', 'factory/main/idf_component.yml', 'components/**/idf_component.yml') }}
+
+      - name: Save pip and pyvenv caches
+        if: always() && steps.cache-ready.outputs.pyvenv == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /tmp/groky-ci-cache/pip-cache
+            /tmp/groky-ci-cache/pyvenv
+          key: groky-esp32p4-pyvenv-idf-v5.5.6-numpy-pillow-littlefs-0.19.2
+
+      - name: Check every uploaded app uses api.grok.com
+        if: steps.wake-models.outputs.present == 'true'
+        run: |
+          set -e
+          docker run --rm \
+            -v "${{ github.workspace }}:/project" \
+            -w /project \
+            --entrypoint "" \
+            espressif/idf:v5.5.6 \
+            python3 tests/test_voice_host.py dist/groky-esp32p4
+
+      - name: Upload firmware artifact
+        if: steps.wake-models.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: groky-esp32p4
+          path: dist/groky-esp32p4/
+          if-no-files-found: error
+
+      - name: Clean up workspace outputs and bound caches
+        if: always()
+        run: |
+          docker run --rm             -v "${{ github.workspace }}:/project"             -v "$GROKY_CI_CACHE:/ci-cache"             --entrypoint ""             espressif/idf:v5.5.6             bash -c '
+              rm -rf /project/build /project/factory/build                      /project/managed_components /project/factory/managed_components                      /project/dist /project/assets/storage.bin
+              if [ -d /ci-cache/factory ]; then
+                ls -1dt /ci-cache/factory/* 2>/dev/null | tail -n +4 | xargs -r rm -rf
+              fi
+            ' || true
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.esp32p4.outputs.wake_models == 'true'
+    needs: esp32p4
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set release tag
+        run: |
+          set -euo pipefail
+          SHA=$(git rev-parse HEAD)
+          SHORT=$(git rev-parse --short=7 HEAD)
+          DATE=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d)
+          echo "GROKY_GIT_SHA=$SHA" >> "$GITHUB_ENV"
+          echo "TAG=v${DATE}-${SHORT}" >> "$GITHUB_ENV"
+          echo "GROKY_VERSION=v${DATE}-${SHORT}" >> "$GITHUB_ENV"
+
+      - name: Download firmware artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: groky-esp32p4
+          path: dist/groky-esp32p4
+
+      - name: Assemble release files
+        run: |
+          set -euo pipefail
+          OUT=dist/release
+          rm -rf "$OUT"
+          mkdir -p "$OUT"
+          cp dist/groky-esp32p4/groky.bin "$OUT/groky.bin"
+          cp dist/groky-esp32p4/groky-flash.bin "$OUT/groky-flash.bin"
+          cp dist/groky-esp32p4/bootloader.bin "$OUT/bootloader.bin"
+          cp dist/groky-esp32p4/partition-table.bin "$OUT/partition-table.bin"
+          cp dist/groky-esp32p4/ota_data_initial.bin "$OUT/ota_data_initial.bin"
+          cp dist/groky-esp32p4/factory.bin "$OUT/factory.bin"
+          cp dist/groky-esp32p4/srmodels.bin "$OUT/srmodels.bin"
+          cp dist/groky-esp32p4/storage.bin "$OUT/storage.bin"
+          python3 tools/check_image_sizes.py --app "$OUT/groky.bin" --factory "$OUT/factory.bin" --model "$OUT/srmodels.bin"
+          SIZE=$(stat -c %s "$OUT/groky.bin")
+          SHA256=$(sha256sum "$OUT/groky.bin" | cut -d " " -f 1)
+          printf '%s\n' "$SHA256" > "$OUT/groky.bin.sha256"
+          FLASH_SHA=$(sha256sum "$OUT/groky-flash.bin" | cut -d " " -f 1)
+          printf '%s\n' "$FLASH_SHA" > "$OUT/groky-flash.bin.sha256"
+          printf '%s\n' \
+            '--flash_mode dio --flash_freq 80m --flash_size 32MB' \
+            '0x2000 bootloader.bin' \
+            '0x8000 partition-table.bin' \
+            '0xf000 ota_data_initial.bin' \
+            '0x20000 factory.bin' \
+            '0x520000 groky.bin' \
+            '0x220000 srmodels.bin' \
+            '0x1000000 storage.bin' \
+            > "$OUT/flash_args"
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/groky.bin"
+          FLASH_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/groky-flash.bin"
+          jq -n \
+            --arg version "$GROKY_VERSION" \
+            --arg git_sha "$GROKY_GIT_SHA" \
+            --arg sha256 "$SHA256" \
+            --argjson size "$SIZE" \
+            --arg url "$URL" \
+            '{version: $version, git_sha: $git_sha, sha256: $sha256, size: $size, url: $url}' \
+            > "$OUT/manifest.json"
+          jq -n \
+            --arg chip "esp32p4" \
+            --arg flash_mode "dio" \
+            --arg flash_freq "80m" \
+            --arg flash_size "32MB" \
+            --arg merged "groky-flash.bin" \
+            --arg merged_sha256 "$FLASH_SHA" \
+            --arg merged_url "$FLASH_URL" \
+            --arg flash_args "flash_args" \
+            '{chip: $chip, flash_mode: $flash_mode, flash_freq: $flash_freq, flash_size: $flash_size, merged: {file: $merged, offset: "0x0", sha256: $merged_sha256, url: $merged_url}, flash_args: $flash_args, parts: [{file: "bootloader.bin", offset: "0x2000"}, {file: "partition-table.bin", offset: "0x8000"}, {file: "ota_data_initial.bin", offset: "0xf000"}, {file: "factory.bin", offset: "0x20000"}, {file: "groky.bin", offset: "0x520000"}, {file: "srmodels.bin", offset: "0x220000"}, {file: "storage.bin", offset: "0x1000000"}]}' \
+            > "$OUT/flash-manifest.json"
+          cat "$OUT/manifest.json" "$OUT/flash-manifest.json" "$OUT/flash_args" "$OUT/groky.bin.sha256"
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          FILES=(
+            "dist/release/groky.bin"
+            "dist/release/groky.bin.sha256"
+            "dist/release/manifest.json"
+            "dist/release/groky-flash.bin"
+            "dist/release/groky-flash.bin.sha256"
+            "dist/release/bootloader.bin"
+            "dist/release/partition-table.bin"
+            "dist/release/ota_data_initial.bin"
+            "dist/release/factory.bin"
+            "dist/release/srmodels.bin"
+            "dist/release/storage.bin"
+            "dist/release/flash_args"
+            "dist/release/flash-manifest.json"
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+            gh release edit "$TAG" --latest
+          else
+            gh release create "$TAG" "${FILES[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "$TAG" \
+              --latest \
+              --notes "Groky firmware $TAG. Blank board: write groky-flash.bin at 0x0, or esptool write_flash @flash_args. Later updates: POST groky.bin to /ota with X-Groky-Sha256, then POST /ota/apply. See README.md."
+          fi

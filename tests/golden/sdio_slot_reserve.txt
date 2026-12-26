@@ -1,0 +1,7 @@
+	/* GROKY_SLOT_RESERVE: both receive slots are 8 KB, allocated once at init. */
+	for (int stream_i = 0; stream_i < 2; stream_i++) {
+		double_buf.buffer[stream_i].buf = (uint8_t *)MEM_ALLOC(8192);
+		if (double_buf.buffer[stream_i].buf) {
+			double_buf.buffer[stream_i].buf_size = 8192;
+		}
+	}

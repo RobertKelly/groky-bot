@@ -1,0 +1,17 @@
+build/
+dist/
+sdkconfig
+sdkconfig.old
+sdkconfig.defaults.local
+managed_components/
+dependencies.lock.tmp
+.cache/
+*.bin
+assets/storage.bin
+assets/.tts/
+*.elf
+*.map
+*.pyc
+__pycache__/
+.vscode/
+.idea/

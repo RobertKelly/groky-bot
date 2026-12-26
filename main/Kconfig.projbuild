@@ -1,0 +1,270 @@
+menu "Groky"
+
+    config GROKY_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+        help
+            Leave empty to start SoftAP provisioning instead. Do not commit
+            a real SSID in sdkconfig.
+
+    config GROKY_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+        help
+            Used only when GROKY_WIFI_SSID is set. Never commit this.
+
+    config GROKY_WIFI_PROV_POP
+        string "SoftAP provisioning proof of possession"
+        default "groky"
+        help
+            Required in the X-Groky-Pop header of POST /provision. This is
+            not the Wi-Fi password. Change it before shipping a device.
+            An empty value rejects provisioning.
+
+    config GROKY_SPEAK_TOKEN
+        string "Compiled secret for POST /speak, /ota, /config and /show"
+        default ""
+        help
+            Callers send it in the X-Groky-Token header. POST /speak also
+            takes a speak_token stored by key setup, and /speak, /ota,
+            /config and /show take the compiled token or the setup token
+            only from a tailnet peer (docs/KEY_SETUP.md, docs/LOCAL_MODE.md).
+            Empty means only those stored tokens are accepted. Never
+            commit a real secret.
+
+    config GROKY_DEVICE_NAME
+        string "Device name sent to Grok Bot with each ask"
+        default "Groky"
+        help
+            Goes in the webhook body as context.device. Letters, digits,
+            spaces, dot, dash and underscore, up to 32 characters; anything
+            else falls back to Groky. Use a generic name, not a person's.
+
+    config GROKY_VOICE_MODEL
+        string "xAI realtime model"
+        default "grok-voice-latest"
+        help
+            Sent as the model query on wss://api.grok.com/v1/realtime.
+            The device mints an ephemeral client secret with the xAI API
+            key stored by key setup (docs/KEY_SETUP.md) and sends that as
+            the bearer token.
+
+    config GROKY_VOICE_NAME
+        string "xAI voice id"
+        default "eve"
+
+    config GROKY_VOICE_EFFORT
+        string "xAI reasoning.effort"
+        default "none"
+        help
+            Documented values are "high" (API default) and "none".
+
+    config GROKY_VOICE_INSTRUCTIONS
+        string "Realtime session instructions"
+        default "You are Groky, a round desktop assistant. Speak in the first person as Groky. Answer in one or two spoken sentences."
+
+    config GROKY_VOICE_CONNECT_ON_WAKE
+        bool "Open the xAI Realtime session only on a wake, tap or /speak"
+        default y
+        help
+            xAI bills a server_vad Realtime session for as long as it is
+            open. With this on, Groky opens no session at boot or while
+            idle: a wake ("Hey Groky" or "Hey Grok Bot"), a tap to talk, a /speak line or
+            a Grok Bot callback connects (fresh xAI client secret, socket,
+            session.update), mic audio is held in the uplink buffer until
+            the session is ready, and the session closes once the
+            conversation is over and Groky is idle again. A connect that
+            is not ready within 8 s plays the error sound and gives up
+            until the next wake. Off keeps one session open at all times
+            and reconnects it whenever it drops. Wi-Fi and POST /speak stay
+            up either way.
+
+    config GROKY_MWW_COOLDOWN_MS
+        int "microWakeWord cooldown after a wake, in ms"
+        range 0 10000
+        default 2000
+        help
+            No second wake for this long after one, and only once the
+            probability has fallen under the cutoff again. Never shorter
+            than the 1 s model warm-up, which also follows a session or a
+            mic mute.
+
+    config GROKY_MWW_LOG_FLOOR_MILLI
+        int "microWakeWord score logging floor, in thousandths"
+        range 0 1000
+        default 300
+        help
+            When a probability reaches this, the peak score and window
+            average are logged, at most once a second, so near misses can
+            be tuned in the field without log spam. 1000 turns it off.
+
+    config GROKY_MN_DET_THRESHOLD
+        int "MultiNet detection threshold, in ten-thousandths"
+        range 0 9999
+        default 2000
+        help
+            Passed to set_det_threshold as this value divided by 10000.
+            The esp-sr API accepts 0.0 to 0.9999. 2000 is 0.20.
+            MultiNet7 listens for the offline commands (stop, volume,
+            mute, timers, sleep). Raise it if a command false-triggers.
+            GROKY_AUDIO_DIAG prints the top probability once a second,
+            including scores under this line.
+
+    config GROKY_CONVERSATION_MODE
+        bool "Keep listening for a follow-up after each reply"
+        default y
+        help
+            After Groky finishes a reply, including a /speak answer, it
+            keeps the mic and the realtime session open for a follow-up
+            window. Server VAD takes the next turn with no wake word.
+            Speech over a reply cuts the reply and starts a new turn.
+
+    config GROKY_FOLLOWUP_WINDOW_MS
+        int "Follow-up window in ms"
+        default 15000
+        depends on GROKY_CONVERSATION_MODE
+
+    config GROKY_AUDIO_DIAG
+        bool "Log microphone and MultiNet levels once a second"
+        default y
+        help
+            Prints raw per-channel RMS and peak, the AFE output RMS and
+            VAD state, and the current MultiNet state with its top
+            phrase id and probability even when that score is under the
+            detection threshold. With microWakeWord it also logs the
+            inference count, peak score, and invoke time every 30 s.
+            Turn it off once the microphones are checked on a board.
+
+    config GROKY_MIC_SLOT_SCAN
+        bool "Scan all four ES7210 inputs over TDM"
+        default y
+        depends on GROKY_AUDIO_DIAG
+        help
+            Waveshare's 4C recorder (10_Mic_Record) enables every ES7210
+            input, sets MIC3 and MIC4 to 37.5 dB, and reads 16-bit
+            standard I2S from GPIO11, which is SDOUT2. This scan instead
+            opens TDM with all four inputs at 37.5 dB and, once a second,
+            logs each slot's RMS and peak plus the first eight raw
+            32-bit words. One voice test then shows which slot is live.
+
+    config GROKY_AFE_MIC_SLOT_A
+        int "TDM slot for the first AFE microphone"
+        depends on GROKY_MIC_SLOT_SCAN
+        default 0
+        range 0 3
+        help
+            Which of the four ES7210 TDM slots is the first M in the
+            AFE format. The quiet-room scan and the 4B board note both
+            put a microphone on slot 0.
+
+    config GROKY_AFE_MIC_SLOT_B
+        int "TDM slot for the second AFE microphone"
+        depends on GROKY_MIC_SLOT_SCAN
+        default 2
+        range 0 3
+        help
+            Which TDM slot is the second M. Slot 2 tracked slot 0 during
+            speech and was quiet in an empty room.
+
+    config GROKY_AFE_REF_SLOT
+        int "TDM slot for the AFE reference (-1 = playback)"
+        depends on GROKY_MIC_SLOT_SCAN
+        default 1
+        range -1 3
+        help
+            -1 uses the samples written to the ES8311, through the
+            software delay line. 0-3 uses that TDM slot instead, with
+            no delay line. On the 4B schematic MIC3 is the speaker
+            loopback, and that board's observed TDM order puts MIC3 on
+            slot 1. With MIC3 at 0 dB PGA, slot 1 is silent with the
+            speaker quiet and tracks playback unclipped, and it is
+            time-aligned with the mics in the same read.
+
+    config GROKY_AFE_INPUT_FORMAT
+        string "ESP-SR AFE input format"
+        default "MMR"
+        help
+            M is a microphone channel and R is the playback reference.
+            The default is mic 1, mic 2, then a digital copy of the samples
+            just written to the speaker. The schematic's analog reference
+            into ES7210 MIC3/MIC4 is not in this stereo I2S frame.
+
+    config GROKY_AEC_REF_DELAY_MS
+        int "Delay the AEC playback reference (ms)"
+        default 96
+        range 0 150
+        help
+            The playback reference is the frame just written to the
+            ES8311, which plays after the 120 ms I2S TX DMA queue. 96 ms
+            puts the echo 24-40 ms after its reference, inside the AEC
+            filter. 0 is the unaligned reference. Only used when
+            the reference slot is -1.
+
+    config GROKY_AEC_NLP_VERYAGGR
+        bool "Very aggressive AEC echo suppression"
+        default n
+        help
+            esp-sr AEC_NLP_LEVEL_VERYAGGR instead of the default AGGR.
+            More echo suppression while Groky talks, but it can also
+            swallow a person talking over Groky. Try only if the
+            aligned reference still leaks echo.
+
+    config GROKY_MIC_GAIN_DB
+        int "Microphone gain (dB)"
+        default 37
+        range 0 37
+        help
+            ES7210 PGA gain passed to esp_codec_dev_set_in_gain after the
+            codec is open. 37 selects the driver's 37.5 dB step. The
+            driver resets the PGA to 0 dB during start, so the firmware
+            writes it again and checks registers 0x43 and 0x44.
+
+    config GROKY_DEFAULT_VOLUME
+        int "Default playback volume"
+        default 60
+        range 0 100
+
+    config GROKY_HTTP_PORT
+        int "Local HTTP port"
+        default 80
+        range 1 65535
+
+    config GROKY_TAILNET
+        bool "Join the tailnet (MicroLink)"
+        default y
+        help
+            Join a Tailscale tailnet with MicroLink once Wi-Fi is up, as
+            device "groky". Registration is an interactive login: the login
+            link is shown as a QR on the screen and on http://<groky>/tailscale
+            (LAN only) while it is pending. No auth key is used. Voice does
+            not depend on it; Grok Bot answers come back over it (the
+            webhook callback). See docs/TAILNET.md.
+
+    config GROKY_DISPLAY_ROTATE_180
+        bool "Rotate the display 180 degrees"
+        default n
+        help
+            Turn this on when the enclosure mounts the Waveshare board
+            upside down. The JD9365 is mirrored on both axes with a panel
+            register write, and touch X and Y are mirrored to match. The
+            face and touch hit zones stay in LVGL coordinates. Leave it
+            off when the board is mounted the way Waveshare ships it.
+
+    config GROKY_FACE_PPA
+        bool "Draw the face through the PPA when only the face is on screen"
+        default y
+        help
+            Blends the A8 face mask over its background colour with the
+            ESP32-P4 Pixel Processing Accelerator, straight into the
+            panel framebuffers with a vsync buffer switch. Rim cues,
+            overlays and menus switch back to the LVGL path.
+
+    config GROKY_FACE_SCALE_MILLI
+        int "Face scale in thousandths"
+        default 1250
+        range 1000 1250
+        help
+            Scales the vector face about the panel centre. 1250 (the
+            default) draws it 1.25x; 1000 draws it at its base size.
+
+endmenu
