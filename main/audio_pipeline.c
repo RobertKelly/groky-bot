@@ -871,18 +871,14 @@ static void init_afe(void)
         atomic_store(&s_afe_failed, true);
         return;
     }
-    /* LOW_COST keeps fetch inside one frame. HIGH_PERF plus the mic-array
-     * BSS stage ran longer than the feed period, so the feed ring filled
-     * and the fetch task never blocked. Idle on that core then missed
-     * the task watchdog. */
-    afe_config_t *cfg = afe_config_init(CONFIG_GROKY_AFE_INPUT_FORMAT, models, AFE_TYPE_FD, AFE_MODE_LOW_COST);
+    afe_config_t *cfg = afe_config_init(CONFIG_GROKY_AFE_INPUT_FORMAT, models, AFE_TYPE_SR, AFE_MODE_HIGH_PERF);
     if (cfg == NULL) {
         ESP_LOGE(TAG, "afe_config_init failed for format %s", CONFIG_GROKY_AFE_INPUT_FORMAT);
         atomic_store(&s_afe_failed, true);
         return;
     }
     cfg->aec_init = true;
-    cfg->aec_mode = AEC_MODE_FD_HIGH_PERF;
+    cfg->aec_mode = AEC_MODE_SR_HIGH_PERF;
     cfg->aec_filter_length = 4;
     cfg->se_init = false;
     cfg->ns_init = false;
@@ -931,18 +927,12 @@ static void init_afe(void)
         s_afe->print_pipeline(s_afe_data);
     }
     ESP_LOGI(TAG,
-             "AFE ready, format %s, feed %d x %d, fetch %d, mics %d refs %d, full-duplex high-perf AEC NLP %s, VAD_MODE_0",
+             "AFE ready, format %s, feed %d x %d, fetch %d, mics %d refs %d, speech-recognition high-perf AEC NLP off, VAD_MODE_0",
              CONFIG_GROKY_AFE_INPUT_FORMAT,
              s_afe->get_feed_chunksize(s_afe_data),
              s_afe->get_feed_channel_num(s_afe_data),
              s_afe->get_fetch_chunksize(s_afe_data),
-             mic_num, ref_num,
-#if CONFIG_GROKY_AEC_NLP_VERYAGGR
-             "VERYAGGR"
-#else
-             "NORMAL"
-#endif
-             );
+             mic_num, ref_num);
 }
 
 /* barge-stop: once per playback frame on the audio task. Returns the
