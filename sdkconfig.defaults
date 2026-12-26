@@ -51,6 +51,7 @@ CONFIG_GROKY_MIC_SLOT_SCAN=y
 CONFIG_GROKY_AFE_MIC_SLOT_A=0
 CONFIG_GROKY_AFE_MIC_SLOT_B=2
 CONFIG_GROKY_AFE_REF_SLOT=1
+CONFIG_GROKY_AFE_INPUT_FORMAT="MR"
 
 # Keep small allocations out of the internal DMA pool. esp_hosted's SDIO
 # path needs a 512-byte MALLOC_CAP_DMA buffer for the C6 link. 64 KB is

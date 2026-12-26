@@ -311,6 +311,7 @@ static void wake_task(void *arg)
         static uint32_t afe_n;
         static int afe_peak;
         static int fetch_peak;
+        static int raw_peak[3];
         if (!logged_fetch) {
             logged_fetch = 1;
             ESP_LOGI(TAG, "AFE fetch %d bytes (%d samples), vad %d, channel %d, raw channels %d", result->data_size,
@@ -336,6 +337,21 @@ static void wake_task(void *arg)
                 }
             }
         }
+        if (result->raw_data != NULL && result->raw_data_channels > 1) {
+            int channels = result->raw_data_channels;
+            if (channels > 3) {
+                channels = 3;
+            }
+            for (int i = 0; i < samples; i++) {
+                for (int ch = 0; ch < channels; ch++) {
+                    int sample = result->raw_data[i * result->raw_data_channels + ch];
+                    int mag = sample < 0 ? -sample : sample;
+                    if (mag > raw_peak[ch]) {
+                        raw_peak[ch] = mag;
+                    }
+                }
+            }
+        }
         int64_t now = esp_timer_get_time();
         if (afe_diag_us == 0) {
             afe_diag_us = now;
@@ -350,12 +366,14 @@ static void wake_task(void *arg)
                     next = (guess + mean / guess) / 2;
                 }
             }
-            ESP_LOGI(TAG, "afe rms %u peak %d fetch peak %d channel %d vad %s", (unsigned)guess, afe_peak, fetch_peak,
-                     result->trigger_channel_id, result->vad_state == VAD_SPEECH ? "speech" : "silence");
+            ESP_LOGI(TAG, "afe rms %u peak %d fetch peak %d channel %d raw peak %d %d %d vad %s", (unsigned)guess,
+                     afe_peak, fetch_peak, result->trigger_channel_id, raw_peak[0], raw_peak[1], raw_peak[2],
+                     result->vad_state == VAD_SPEECH ? "speech" : "silence");
             afe_sq = 0;
             afe_n = 0;
             afe_peak = 0;
             fetch_peak = 0;
+            raw_peak[0] = raw_peak[1] = raw_peak[2] = 0;
             afe_diag_us = now;
         }
 #endif

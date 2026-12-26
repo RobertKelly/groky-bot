@@ -884,7 +884,7 @@ static void init_afe(void)
     cfg->aec_init = true;
     cfg->aec_mode = AEC_MODE_FD_HIGH_PERF;
     cfg->aec_filter_length = 4;
-    cfg->se_init = true;
+    cfg->se_init = false;
     cfg->ns_init = false;
     cfg->agc_init = false;
     cfg->aec_nlp_level = AEC_NLP_LEVEL_AGGR;
@@ -931,7 +931,7 @@ static void init_afe(void)
         s_afe->print_pipeline(s_afe_data);
     }
     ESP_LOGI(TAG,
-             "AFE ready, format %s, feed %d x %d, fetch %d, mics %d refs %d, full-duplex high-perf AEC NLP %s, BSS beamforming, VAD_MODE_0",
+             "AFE ready, format %s, feed %d x %d, fetch %d, mics %d refs %d, full-duplex high-perf AEC NLP %s, VAD_MODE_0",
              CONFIG_GROKY_AFE_INPUT_FORMAT,
              s_afe->get_feed_chunksize(s_afe_data),
              s_afe->get_feed_channel_num(s_afe_data),
@@ -1196,8 +1196,8 @@ static void audio_task(void *arg)
         /* Waveshare example 06 clocks the codecs at 16 kHz with MCLK 384x.
          * ES7210 I2S stereo is MIC1 on the left slot and MIC2 on the right.
          * The echo reference is not an I2S slot. It is the mono samples
-         * just written to the ES8311, placed last so "MMR" is mic, mic,
-         * reference. MIC3/MIC4 stay off. */
+         * just written to the ES8311, placed last so "MR" is mic, reference.
+         * MIC3/MIC4 stay off. */
         bool mic_muted = atomic_load(&s_mic_muted);
 #if CONFIG_GROKY_AUDIO_DIAG
         static int64_t diag_us;
@@ -1229,20 +1229,26 @@ static void audio_task(void *arg)
 #endif
             for (int ch = 0; ch < channels; ch++) {
                 int16_t sample = 0;
-                if (!mic_muted && (ch == 0 || (ch == 1 && channels > 2))) {
+                if (!mic_muted && ch == 0) {
 #if CONFIG_GROKY_MIC_SLOT_SCAN
-                    int slot = (ch == 0) ? CONFIG_GROKY_AFE_MIC_SLOT_A
-                                          : CONFIG_GROKY_AFE_MIC_SLOT_B;
+                    int slot = CONFIG_GROKY_AFE_MIC_SLOT_A;
                     if (slot < 0 || slot >= rx_slots) {
-                        slot = (ch == 0) ? 0 : 2;
+                        slot = 0;
                     }
                     sample = pcm_in[i * rx_slots + slot];
 #else
-                    int32_t word = pcm_in[i * rx_slots + (ch == 0 ? 0 : 1)];
-                    sample = slot_upper16(word);
+                    sample = slot_upper16(pcm_in[i * rx_slots]);
 #endif
-                } else if (!mic_muted && channels <= 2 && ch == 1) {
-                    sample = mono[i];
+                } else if (!mic_muted && channels > 2 && ch == 1) {
+#if CONFIG_GROKY_MIC_SLOT_SCAN
+                    int slot = CONFIG_GROKY_AFE_MIC_SLOT_B;
+                    if (slot < 0 || slot >= rx_slots) {
+                        slot = 2;
+                    }
+                    sample = pcm_in[i * rx_slots + slot];
+#else
+                    sample = slot_upper16(pcm_in[i * rx_slots + 1]);
+#endif
                 } else if (ch == channels - 1) {
 #if CONFIG_GROKY_MIC_SLOT_SCAN
                     if (ref_slot >= 0) {

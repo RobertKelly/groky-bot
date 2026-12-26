@@ -96,7 +96,7 @@ flowchart LR
   gh -.->|"OTA binary"| grokbot
 ```
 
-- **Audio.** ES7210 dual mics feed dual-mic BSS beamforming (`se_init=true`), full-duplex high-performance AEC with NLP at AGGR, and `VAD_MODE_0` (WebRTC NS off). AFE fetch returns the processed channel (`fixed_first_channel=false`) because wake runs outside the AFE. The ES8311 playback loopback on ES7210 MIC3 runs at 0 dB PGA so it does not clip. Playback leaves through the ES8311 and the onboard NS4150B on GPIO53.
+- **Audio.** ES7210 mic 1 and the MIC3 speaker loopback feed a one-mic AFE (`MR`) with full-duplex high-performance AEC, NLP at AGGR, and `VAD_MODE_0` (WebRTC NS off). Fetch returns that AEC channel. The ES8311 playback loopback on ES7210 MIC3 runs at 0 dB PGA so it does not clip. Playback leaves through the ES8311 and the onboard NS4150B on GPIO53.
 - **Wake.** microWakeWord (v2 manifest format, TFLite Micro) listens offline for "Hey Groky" and "Hey Grok Bot", and optionally "Hey Grok". MultiNet7 runs alongside for offline commands. A screen tap also wakes or cancels.
 - **Cloud and tailnet.** Groky opens its own xAI Realtime WebSocket with the stored `xai-` key and posts questions it cannot answer to the Grok Bot webhook. The callback returns on the tailnet.
 
@@ -240,7 +240,7 @@ The bot writes `GROKY_SETUP_TOKEN` from its vault with `keysetup set <token>`. S
 
 - Waveshare ESP32-P4-WIFI6-Touch-LCD-4C, with Wi-Fi 6 from the onboard ESP32-C6.
 - ES8311 codec and the onboard NS4150B amplifier, enabled on GPIO53.
-- Two mics through the ES7210, with full-duplex echo cancellation (AEC with NLP) and dual-mic BSS beamforming (`se_init=true`), `VAD_MODE_0`, and WebRTC NS off. The ES8311 playback loopback on ES7210 MIC3 runs at 0 dB PGA so it does not clip.
+- Mic 1 and the ES7210 MIC3 speaker loopback through a one-mic AFE, with full-duplex echo cancellation (AEC with NLP), `VAD_MODE_0`, and WebRTC NS off. The loopback runs at 0 dB PGA so it does not clip.
 - Self-trained microWakeWord models for "Hey Groky" and "Hey Grok Bot", with optional "Hey Grok". See [docs/WAKE_WORD.md](docs/WAKE_WORD.md).
 - Core speaker: Shutao 8 ohm 5 W kit driver on the PH2.0 header. Optional upgrade: Dayton Audio ND65-4 in the Rev 11 sealed cup.
 
@@ -297,7 +297,7 @@ The ask body:
 
 A tool that cannot run (no keys, no tailnet, clock not set) gets a short spoken failure line. Nothing is retried another way. Home control is not offered. An `ask_grok_bot` that only cancels or lists timers is answered on Groky.
 
-**Wake word.** "Hey Groky" and "Hey Grok Bot" wake Groky. microWakeWord runs `assets/wake/hey_groky.tflite` and `assets/wake/hey_grok_bot.tflite` side by side, plus optional `hey_grok`. Each model reads `probability_cutoff`, `sliding_window_size`, `tensor_arena_size`, and `wake_word` from its JSON manifest. They run on the AFE output (after echo cancellation and dual-mic BSS beamforming) every 30 ms. A wake needs the sliding-window average of one model's scores above that model's manifest cutoff, with a shared 2 s cooldown. MultiNet7 stays loaded for the offline commands. Details, the swap procedure, and the MIT License for those models are in [docs/WAKE_WORD.md](docs/WAKE_WORD.md).
+**Wake word.** "Hey Groky" and "Hey Grok Bot" wake Groky. microWakeWord runs `assets/wake/hey_groky.tflite` and `assets/wake/hey_grok_bot.tflite` side by side, plus optional `hey_grok`. Each model reads `probability_cutoff`, `sliding_window_size`, `tensor_arena_size`, and `wake_word` from its JSON manifest. They run on the AFE output (after echo cancellation) every 30 ms. A wake needs the sliding-window average of one model's scores above that model's manifest cutoff, with a shared 2 s cooldown. MultiNet7 stays loaded for the offline commands. Details, the swap procedure, and the MIT License for those models are in [docs/WAKE_WORD.md](docs/WAKE_WORD.md).
 
 **Offline commands** (MultiNet7, handled on Groky): "stop", "stop talking", "volume up", "volume down", "mute", "unmute", "cancel the timer", "go to sleep", and "set a timer for one minute" up to "ten minutes". "Stop" only counts while Groky is speaking or in a follow-up window.
 
@@ -617,7 +617,7 @@ Silicon defaults match the Waveshare examples: ESP32-P4 **rev 3.x** and PSRAM at
 | `httpd` | The routes in [HTTP](#http) |
 
 ```
-mics -> ES7210 -> I2S -> AFE (AEC, BSS, VAD) -> microWakeWord / MultiNet -> xAI realtime WebSocket
+mics -> ES7210 -> I2S -> AFE (AEC, VAD) -> microWakeWord / MultiNet -> xAI realtime WebSocket
                                                                          -> face
 speaker <- NS4150B <- ES8311 <- playback ring <- realtime audio, /speak PCM, earcons
 ```
