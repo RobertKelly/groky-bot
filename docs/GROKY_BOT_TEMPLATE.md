@@ -1,5 +1,8 @@
 # Groky Bot setup template
 
+Import the Groky setup bot in one click from the [Groky setup bot template](https://x.ai/bot/ym-747gxLXVOOm_oYHiEI).
+The checklist below is the manual path and the reference for what that bot does.
+
 A copy-and-paste checklist for a new owner. Replace every `<placeholder>`
 with your own value. Keep real keys, tokens and URLs out of this repository.
 
@@ -57,7 +60,8 @@ curl -X POST http://192.168.4.1/provision \
 
 ### 3. Set up Groky Bot
 
-- [ ] Create a Grok Bot named Groky Bot and paste in the
+- [ ] Import the [Groky setup bot template](https://x.ai/bot/ym-747gxLXVOOm_oYHiEI), or create a
+  Grok Bot named Groky Bot and paste in the
   [system instructions](#groky-bot-system-instructions).
 - [ ] Give it a voice routine with a webhook trigger and paste in the
   [routine instructions](#voice-routine-instructions). Note `<webhook-url>`

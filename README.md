@@ -225,6 +225,7 @@ The bot writes `GROKY_SETUP_TOKEN` from its vault with `keysetup set <token>`. S
 
 | Doc | What it covers |
 | --- | --- |
+| [Groky setup bot template](https://x.ai/bot/ym-747gxLXVOOm_oYHiEI) | One-click import of the Groky setup bot in Grok Bot |
 | [docs/GROKY_BOT_TEMPLATE.md](docs/GROKY_BOT_TEMPLATE.md) | New-owner setup: Grok Bot instructions, voice routine, OTA release updates |
 | [docs/FLASHING.md](docs/FLASHING.md) | First flash from a Mac without ESP-IDF, Wi-Fi setup, OTA, recovery |
 | [Set up from blank hardware](#set-up-from-blank-hardware) | Bot-driven first flash, then the manual USB fallback |
@@ -531,7 +532,7 @@ Push the xAI and webhook keys from a tailnet machine, then set the time zone ([d
 
 Leave USB after this first flash. Ongoing app updates use the bot OTA flow in [OTA](#ota): check the latest release `manifest.json`, compare `GET /version`, download `groky.bin`, `POST /ota` with the setup token and `X-Groky-Sha256`, then `POST /ota/apply`. A partition, bootloader or model change still needs another USB flash of `groky-flash.bin`.
 
-New owners can follow the checklist in [docs/GROKY_BOT_TEMPLATE.md](docs/GROKY_BOT_TEMPLATE.md). Flash and first-boot steps are in [Set up from blank hardware](#set-up-from-blank-hardware) and [docs/FLASHING.md](docs/FLASHING.md).
+New owners can import the [Groky setup bot template](https://x.ai/bot/ym-747gxLXVOOm_oYHiEI) in one click and let it run the setup, or follow the checklist in [docs/GROKY_BOT_TEMPLATE.md](docs/GROKY_BOT_TEMPLATE.md). Flash and first-boot steps are in [Set up from blank hardware](#set-up-from-blank-hardware) and [docs/FLASHING.md](docs/FLASHING.md).
 
 ## Build and flash
 
