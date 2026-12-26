@@ -43,7 +43,7 @@ jobs:
           echo "GROKY_CI_CACHE=$CACHE" >> "$GITHUB_ENV"
 
       - name: Restore ccache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/groky-ci-cache/ccache
           key: groky-esp32p4-ccache-idf-v5.5.6-${{ github.run_id }}-${{ github.run_attempt }}
@@ -51,7 +51,7 @@ jobs:
             groky-esp32p4-ccache-idf-v5.5.6-
 
       - name: Restore factory firmware cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/groky-ci-cache/factory
           key: groky-esp32p4-factory-idf-v5.5.6-${{ hashFiles('factory/**') }}
@@ -59,7 +59,7 @@ jobs:
             groky-esp32p4-factory-idf-v5.5.6-
 
       - name: Restore Component Manager cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/groky-ci-cache/components
           key: groky-esp32p4-components-idf-v5.5.6-${{ hashFiles('dependencies.lock', 'factory/dependencies.lock', 'main/idf_component.yml', 'factory/main/idf_component.yml', 'components/**/idf_component.yml') }}
@@ -67,7 +67,7 @@ jobs:
             groky-esp32p4-components-idf-v5.5.6-
 
       - name: Restore pip and pyvenv caches
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             /tmp/groky-ci-cache/pip-cache
@@ -188,28 +188,28 @@ jobs:
 
       - name: Save ccache
         if: always() && steps.cache-ready.outputs.ccache == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /tmp/groky-ci-cache/ccache
           key: groky-esp32p4-ccache-idf-v5.5.6-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Save factory firmware cache
         if: always() && steps.cache-ready.outputs.factory == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /tmp/groky-ci-cache/factory
           key: groky-esp32p4-factory-idf-v5.5.6-${{ hashFiles('factory/**') }}
 
       - name: Save Component Manager cache
         if: always() && steps.cache-ready.outputs.components == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /tmp/groky-ci-cache/components
           key: groky-esp32p4-components-idf-v5.5.6-${{ hashFiles('dependencies.lock', 'factory/dependencies.lock', 'main/idf_component.yml', 'factory/main/idf_component.yml', 'components/**/idf_component.yml') }}
 
       - name: Save pip and pyvenv caches
         if: always() && steps.cache-ready.outputs.pyvenv == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             /tmp/groky-ci-cache/pip-cache
