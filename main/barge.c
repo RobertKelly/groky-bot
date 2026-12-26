@@ -16,6 +16,7 @@ void barge_reset(barge_t *b, int64_t now_us)
     b->skip_tail = false;
     b->echo_est = 0;
     b->echo_est_us = 0;
+    b->echo_listen_until_us = 0;
 }
 
 int barge_ref_track(barge_t *b, int64_t now_us, int frame_ms, int ref_rms)
@@ -53,6 +54,7 @@ void barge_note_playback(barge_t *b, int64_t now_us, bool busy, int drain_ms)
             b->blocked_until_us = now_us + (int64_t)BARGE_TAIL_MS * 1000;
         }
     } else if (b->was_busy) {
+        b->echo_listen_until_us = now_us + (int64_t)BARGE_ECHO_LISTEN_MS * 1000;
         if (b->skip_tail) {
             b->blocked_until_us = 0;
         } else {
@@ -66,6 +68,11 @@ void barge_note_playback(barge_t *b, int64_t now_us, bool busy, int drain_ms)
 bool barge_echo_guard(const barge_t *b, int64_t now_us)
 {
     return b != 0 && now_us < b->blocked_until_us;
+}
+
+bool barge_echo_listen(const barge_t *b, int64_t now_us)
+{
+    return b != 0 && now_us < b->echo_listen_until_us;
 }
 
 void barge_skip_tail(barge_t *b)
@@ -149,6 +156,7 @@ static void fire(barge_t *b, int64_t now_us)
         b->fired_span_ms = b->run_ms;
     }
     b->skip_tail = true;
+    b->echo_listen_until_us = now_us + (int64_t)BARGE_ECHO_LISTEN_MS * 1000;
     b->run_ms = 0;
     b->gap_ms = 0;
     b->run_start_us = 0;
@@ -232,6 +240,9 @@ bool barge_user_speech(barge_t *b, int64_t now_us, int frame_ms, bool vad_speech
     }
     if (!busy) {
         b->talk_ms = 0;
+        if (barge_echo_listen(b, now_us) && !loud_enough(b, mic_rms, held)) {
+            return false;
+        }
         return true;
     }
     if (frame_ms <= 0 || !loud_enough(b, mic_rms, held)) {

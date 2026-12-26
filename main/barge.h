@@ -44,13 +44,13 @@
  *  - the server's VAD hearing speech confirms it too, when the device's
  *    current run has reached BARGE_SERVER_RUN_MS (barge_server_speech). */
 
-#define BARGE_ARM_MS 350
+#define BARGE_ARM_MS 2500
 /* barge-stop: run that confirms the stop. */
 #define BARGE_HOLD_MS 192
 #define BARGE_GAP_MS 64
 #define BARGE_FLOOR_RMS 180
-#define BARGE_REF_RATIO_X100 8
-#define BARGE_ECHO_LIKE_X100 15
+#define BARGE_REF_RATIO_X100 20
+#define BARGE_ECHO_LIKE_X100 22
 #define BARGE_ECHO_MARGIN_X100 180
 #define BARGE_REF_QUIET_RMS 80
 #define BARGE_COOLDOWN_MS 1500
@@ -58,6 +58,7 @@
 #define BARGE_REF_DECAY_MS 200
 #define BARGE_DRAIN_BLOCK_MS 600
 #define BARGE_TAIL_MS 500
+#define BARGE_ECHO_LISTEN_MS 2000
 /* VAD onset lag (128 ms) plus one 32 ms frame. */
 #define BARGE_LEAD_MS 160
 #define BARGE_SERVER_RUN_MS 128
@@ -89,6 +90,7 @@ typedef struct {
     int talk_ms;
     int echo_est;
     int64_t echo_est_us;
+    int64_t echo_listen_until_us;
 } barge_t;
 
 /* barge-stop: what the audio task does with one playback frame. */
@@ -118,6 +120,7 @@ void barge_note_playback(barge_t *b, int64_t now_us, bool busy, int drain_ms);
 /* Inside the drain block or the tail after playback: the mic is mostly the
  * Groky's own voice. Barge-in does not fire and the uplink drops the frame. */
 bool barge_echo_guard(const barge_t *b, int64_t now_us);
+bool barge_echo_listen(const barge_t *b, int64_t now_us);
 /* The person has the turn now: playback ending is not followed by a tail. */
 void barge_skip_tail(barge_t *b);
 /* Pre-roll to send after a fire, in ms: the qualifying run plus a lead,

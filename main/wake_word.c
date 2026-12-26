@@ -10,7 +10,9 @@
 #include "sdkconfig.h"
 
 #include "audio_pipeline.h"
+#include "afe_pcm.h"
 #include "barge.h"
+#include "command_gate.h"
 #include "groky.h"
 #include "convo.h"
 #include "preroll.h"
@@ -126,7 +128,7 @@ static bool barge_enabled(void)
  * hears speech the device heard too (barge_server_speech). Until then the
  * reply plays on untouched. A fire mutes the DAC at once, then flushes and
  * cancels the reply. */
-static bool check_barge(const afe_fetch_result_t *result, int samples)
+static bool check_barge(const afe_fetch_result_t *result, const int16_t *pcm, int samples)
 {
     groky_state_t state = state_machine_state();
     int64_t now = esp_timer_get_time();
@@ -142,11 +144,11 @@ static bool check_barge(const afe_fetch_result_t *result, int samples)
     bool server_speech = seq != s_server_seq_seen;
     s_server_seq_seen = seq;
     if (!barge_enabled() || (state != GROKY_STATE_SPEAKING && state != GROKY_STATE_THINKING) || samples <= 0 ||
-        result->data == NULL || audio_pipeline_is_mic_muted() || moods_asleep()) {
+        pcm == NULL || audio_pipeline_is_mic_muted() || moods_asleep()) {
         return false;
     }
     int frame_ms = samples * 1000 / GROKY_SAMPLE_RATE_HZ;
-    int mic = barge_rms(result->data, (size_t)samples);
+    int mic = barge_rms(pcm, (size_t)samples);
     int ref = audio_pipeline_ref_rms();
     bool fired = barge_feed(&s_barge, now, frame_ms, result->vad_state == VAD_SPEECH, mic, ref);
     if (barge_person_confirmed(&s_barge, now)) {
@@ -262,6 +264,11 @@ static void wake_task(void *arg)
     }
     const esp_afe_sr_iface_t *afe = audio_pipeline_afe();
     esp_afe_sr_data_t *data = audio_pipeline_afe_data();
+    int mono_cap = afe->get_fetch_chunksize(data);
+    int16_t *afe_mono = NULL;
+    if (mono_cap > 0) {
+        afe_mono = heap_caps_malloc((size_t)mono_cap * sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    }
     commands_start();
     if (micro_wake_start()) {
         int n = micro_wake_model_count();
@@ -296,20 +303,24 @@ static void wake_task(void *arg)
         if (result->data != NULL && result->data_size > 0) {
             samples = result->data_size / (int)sizeof(int16_t);
         }
+        const int16_t *pcm = afe_pcm_frame(result->data, result->raw_data, result->raw_data_channels,
+                                           result->trigger_channel_id, samples, afe_mono, mono_cap);
 #if CONFIG_GROKY_AUDIO_DIAG
         static int logged_fetch;
         static int64_t afe_diag_us;
         static uint64_t afe_sq;
         static uint32_t afe_n;
         static int afe_peak;
+        static int fetch_peak;
+        static int raw_peak[3];
         if (!logged_fetch) {
             logged_fetch = 1;
-            ESP_LOGI(TAG, "AFE fetch %d bytes (%d samples), vad %d", result->data_size, samples,
-                     (int)result->vad_state);
+            ESP_LOGI(TAG, "AFE fetch %d bytes (%d samples), vad %d, channel %d, raw channels %d", result->data_size,
+                     samples, (int)result->vad_state, result->trigger_channel_id, result->raw_data_channels);
         }
-        if (result->data != NULL) {
+        if (pcm != NULL) {
             for (int i = 0; i < samples; i++) {
-                int sample = result->data[i];
+                int sample = pcm[i];
                 int mag = sample < 0 ? -sample : sample;
                 if (mag > afe_peak) {
                     afe_peak = mag;
@@ -317,6 +328,30 @@ static void wake_task(void *arg)
                 afe_sq += (uint64_t)mag * (uint64_t)mag;
             }
             afe_n += (uint32_t)samples;
+        }
+        if (result->data != NULL) {
+            for (int i = 0; i < samples; i++) {
+                int sample = result->data[i];
+                int mag = sample < 0 ? -sample : sample;
+                if (mag > fetch_peak) {
+                    fetch_peak = mag;
+                }
+            }
+        }
+        if (result->raw_data != NULL && result->raw_data_channels > 1) {
+            int channels = result->raw_data_channels;
+            if (channels > 3) {
+                channels = 3;
+            }
+            for (int i = 0; i < samples; i++) {
+                for (int ch = 0; ch < channels; ch++) {
+                    int sample = result->raw_data[i * result->raw_data_channels + ch];
+                    int mag = sample < 0 ? -sample : sample;
+                    if (mag > raw_peak[ch]) {
+                        raw_peak[ch] = mag;
+                    }
+                }
+            }
         }
         int64_t now = esp_timer_get_time();
         if (afe_diag_us == 0) {
@@ -332,23 +367,28 @@ static void wake_task(void *arg)
                     next = (guess + mean / guess) / 2;
                 }
             }
-            ESP_LOGI(TAG, "afe rms %u peak %d vad %s", (unsigned)guess, afe_peak,
+            ESP_LOGI(TAG, "afe rms %u peak %d fetch peak %d channel %d raw peak %d %d %d vad %s", (unsigned)guess,
+                     afe_peak, fetch_peak, result->trigger_channel_id, raw_peak[0], raw_peak[1], raw_peak[2],
                      result->vad_state == VAD_SPEECH ? "speech" : "silence");
             afe_sq = 0;
             afe_n = 0;
             afe_peak = 0;
+            fetch_peak = 0;
+            raw_peak[0] = raw_peak[1] = raw_peak[2] = 0;
             afe_diag_us = now;
         }
 #endif
         commands_note_aec_speech(result->vad_state == VAD_SPEECH &&
-                                 barge_rms(result->data, (size_t)samples) >= BARGE_FLOOR_RMS);
-        bool local = samples > 0 && commands_feed(result->data, samples);
-        bool wake = micro_wake_check(result->data, samples, local);
+                                 barge_rms(pcm, (size_t)samples) >= COMMAND_STOP_SPEECH_RMS &&
+                                 (state_machine_state() != GROKY_STATE_SPEAKING ||
+                                  esp_timer_get_time() >= s_barge.armed_at_us));
+        bool local = samples > 0 && commands_feed(pcm, samples);
+        bool wake = micro_wake_check(pcm, samples, local);
         if (wake) {
             start_capture();
         }
         if (samples > 0) {
-            preroll_write(&s_pre, result->data, (size_t)samples);
+            preroll_write(&s_pre, pcm, (size_t)samples);
             preroll_onset_feed(&s_onset, (size_t)samples, result->vad_state == VAD_SPEECH,
                                ms_samples(CONVO_PREROLL_GAP_MS));
         }
@@ -358,7 +398,7 @@ static void wake_task(void *arg)
                             audio_pipeline_playback_drain_ms());
         bool echo_tail = barge_echo_guard(&s_barge, guard_now);
         /* Barge-in pre-roll already holds this frame; do not push it twice. */
-        bool barged = !local && check_barge(result, samples);
+        bool barged = !local && check_barge(result, pcm, samples);
         if (audio_pipeline_is_mic_muted() || moods_asleep() || local) {
             previous_vad = result->vad_state;
             continue;
@@ -374,7 +414,7 @@ static void wake_task(void *arg)
         }
         previous_vad = result->vad_state;
         if (samples > 0 && state_machine_state() == GROKY_STATE_LISTENING) {
-            face_level_mic_feed(result->data, (size_t)samples);
+            face_level_mic_feed(pcm, (size_t)samples);
         }
         /* A follow-up window opens as the reply drains; its first frames are
          * Groky's own voice. Drop them rather than send them as the user's,
@@ -386,7 +426,7 @@ static void wake_task(void *arg)
         }
         /* A fire without the full-duplex uplink sent the pre-roll, which
          * already holds this frame. */
-        if ((!barged || !s_barge_preroll) && result->data != NULL && samples > 0 && !woke_now) {
+        if ((!barged || !s_barge_preroll) && pcm != NULL && samples > 0 && !woke_now) {
             bool speech = result->vad_state == VAD_SPEECH;
             size_t lead = ms_samples(CONVO_PREROLL_LEAD_MS);
             /* The mic stays open while thinking, so a reply that
@@ -407,7 +447,7 @@ static void wake_task(void *arg)
             size_t send = echo_catch_feed(&s_catch, (size_t)samples, guard, speaker, speech, lead);
             if (state_machine_state() != GROKY_STATE_SPEAKING &&
                 barge_user_speech(&s_barge, esp_timer_get_time(), samples * 1000 / GROKY_SAMPLE_RATE_HZ, speech, guard,
-                                  audio_pipeline_playback_busy(), echo_tail, barge_rms(result->data, (size_t)samples),
+                                  audio_pipeline_playback_busy(), echo_tail, barge_rms(pcm, (size_t)samples),
                                   audio_pipeline_ref_rms())) {
                 /* Outside the reply and its tail, the device VAD hears the
                  * person: a server turn that began over the reply is theirs. */
@@ -422,7 +462,7 @@ static void wake_task(void *arg)
                 }
             }
             if (send > 0) {
-                push_newest(result->data, (size_t)samples, send);
+                push_newest(pcm, (size_t)samples, send);
             }
         }
     }

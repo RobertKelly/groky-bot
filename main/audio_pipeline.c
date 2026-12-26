@@ -106,6 +106,8 @@ typedef struct {
     int peak[4];
     uint32_t n;
     uint32_t words[8];
+    uint64_t feed_ref_sq;
+    int feed_ref_peak;
     bool mic_muted;
     bool spk_muted;
 } audio_diag_snap_t;
@@ -173,6 +175,8 @@ static void audio_diag_task(void *arg)
         ESP_LOGI(TAG, "slot0 rms %u peak %d, slot1 rms %u peak %d, slot2 rms %u peak %d, slot3 rms %u peak %d, mute %d spk_mute %d",
                  (unsigned)rms[0], snap.peak[0], (unsigned)rms[1], snap.peak[1], (unsigned)rms[2], snap.peak[2],
                  (unsigned)rms[3], snap.peak[3], snap.mic_muted ? 1 : 0, snap.spk_muted ? 1 : 0);
+        ESP_LOGI(TAG, "afe feed ref rms %u peak %d", (unsigned)diag_isqrt(snap.n > 0 ? snap.feed_ref_sq / snap.n : 0),
+                 snap.feed_ref_peak);
         ESP_LOGI(TAG, "words %08lx %08lx %08lx %08lx %08lx %08lx %08lx %08lx",
                  (unsigned long)snap.words[0], (unsigned long)snap.words[1], (unsigned long)snap.words[2],
                  (unsigned long)snap.words[3], (unsigned long)snap.words[4], (unsigned long)snap.words[5],
@@ -181,6 +185,8 @@ static void audio_diag_task(void *arg)
         ESP_LOGI(TAG, "raw mic1 rms %u peak %d, mic2 rms %u peak %d, ref rms %u peak %d, mute %d spk_mute %d",
                  (unsigned)rms[0], snap.peak[0], (unsigned)rms[1], snap.peak[1], (unsigned)rms[2], snap.peak[2],
                  snap.mic_muted ? 1 : 0, snap.spk_muted ? 1 : 0);
+        ESP_LOGI(TAG, "afe feed ref rms %u peak %d", (unsigned)diag_isqrt(snap.n > 0 ? snap.feed_ref_sq / snap.n : 0),
+                 snap.feed_ref_peak);
 #endif
     }
 }
@@ -865,19 +871,16 @@ static void init_afe(void)
         atomic_store(&s_afe_failed, true);
         return;
     }
-    /* LOW_COST keeps fetch inside one frame. HIGH_PERF plus the mic-array
-     * BSS stage ran longer than the feed period, so the feed ring filled
-     * and the fetch task never blocked. Idle on that core then missed
-     * the task watchdog. */
-    afe_config_t *cfg = afe_config_init(CONFIG_GROKY_AFE_INPUT_FORMAT, models, AFE_TYPE_SR, AFE_MODE_LOW_COST);
+    afe_config_t *cfg = afe_config_init(CONFIG_GROKY_AFE_INPUT_FORMAT, models, AFE_TYPE_SR, AFE_MODE_HIGH_PERF);
     if (cfg == NULL) {
         ESP_LOGE(TAG, "afe_config_init failed for format %s", CONFIG_GROKY_AFE_INPUT_FORMAT);
         atomic_store(&s_afe_failed, true);
         return;
     }
     cfg->aec_init = true;
-    cfg->aec_mode = AEC_MODE_FD_LOW_COST;
-    cfg->se_init = true;
+    cfg->aec_mode = AEC_MODE_SR_HIGH_PERF;
+    cfg->aec_filter_length = 4;
+    cfg->se_init = false;
     cfg->ns_init = false;
     cfg->agc_init = false;
     cfg->aec_nlp_level = AEC_NLP_LEVEL_NORMAL;
@@ -898,7 +901,10 @@ static void init_afe(void)
     cfg->afe_perferred_priority = 5;
     cfg->memory_alloc_mode = AFE_MEMORY_ALLOC_MORE_PSRAM;
     cfg->wakenet_init = false;
+    cfg->fixed_first_channel = false;
+    cfg->fixed_output_channel = false;
     afe_config_check(cfg);
+    afe_config_print(cfg);
 
     s_afe = esp_afe_handle_from_config(cfg);
     if (s_afe == NULL || s_afe->create_from_config == NULL) {
@@ -917,19 +923,16 @@ static void init_afe(void)
         return;
     }
     atomic_store(&s_afe_ready, true);
+    if (s_afe->print_pipeline != NULL) {
+        s_afe->print_pipeline(s_afe_data);
+    }
     ESP_LOGI(TAG,
-             "AFE ready, format %s, feed %d x %d, fetch %d, mics %d refs %d, full-duplex low-cost AEC NLP %s, BSS beamforming, VAD_MODE_0",
+             "AFE ready, format %s, feed %d x %d, fetch %d, mics %d refs %d, speech-recognition high-perf AEC NLP off, VAD_MODE_0",
              CONFIG_GROKY_AFE_INPUT_FORMAT,
              s_afe->get_feed_chunksize(s_afe_data),
              s_afe->get_feed_channel_num(s_afe_data),
              s_afe->get_fetch_chunksize(s_afe_data),
-             mic_num, ref_num,
-#if CONFIG_GROKY_AEC_NLP_VERYAGGR
-             "VERYAGGR"
-#else
-             "NORMAL"
-#endif
-             );
+             mic_num, ref_num);
 }
 
 /* barge-stop: once per playback frame on the audio task. Returns the
@@ -1183,13 +1186,15 @@ static void audio_task(void *arg)
         /* Waveshare example 06 clocks the codecs at 16 kHz with MCLK 384x.
          * ES7210 I2S stereo is MIC1 on the left slot and MIC2 on the right.
          * The echo reference is not an I2S slot. It is the mono samples
-         * just written to the ES8311, placed last so "MMR" is mic, mic,
-         * reference. MIC3/MIC4 stay off. */
+         * just written to the ES8311, placed last so "MR" is mic, reference.
+         * MIC3/MIC4 stay off. */
         bool mic_muted = atomic_load(&s_mic_muted);
 #if CONFIG_GROKY_AUDIO_DIAG
         static int64_t diag_us;
         static uint64_t sum_sq[4];
         static int peak[4];
+        static uint64_t feed_ref_sq;
+        static int feed_ref_peak;
         static uint32_t diag_n;
         static uint32_t raw_words[8];
 #endif
@@ -1214,20 +1219,26 @@ static void audio_task(void *arg)
 #endif
             for (int ch = 0; ch < channels; ch++) {
                 int16_t sample = 0;
-                if (!mic_muted && (ch == 0 || (ch == 1 && channels > 2))) {
+                if (!mic_muted && ch == 0) {
 #if CONFIG_GROKY_MIC_SLOT_SCAN
-                    int slot = (ch == 0) ? CONFIG_GROKY_AFE_MIC_SLOT_A
-                                          : CONFIG_GROKY_AFE_MIC_SLOT_B;
+                    int slot = CONFIG_GROKY_AFE_MIC_SLOT_A;
                     if (slot < 0 || slot >= rx_slots) {
-                        slot = (ch == 0) ? 0 : 2;
+                        slot = 0;
                     }
                     sample = pcm_in[i * rx_slots + slot];
 #else
-                    int32_t word = pcm_in[i * rx_slots + (ch == 0 ? 0 : 1)];
-                    sample = slot_upper16(word);
+                    sample = slot_upper16(pcm_in[i * rx_slots]);
 #endif
-                } else if (!mic_muted && channels <= 2 && ch == 1) {
-                    sample = mono[i];
+                } else if (!mic_muted && channels > 2 && ch == 1) {
+#if CONFIG_GROKY_MIC_SLOT_SCAN
+                    int slot = CONFIG_GROKY_AFE_MIC_SLOT_B;
+                    if (slot < 0 || slot >= rx_slots) {
+                        slot = 2;
+                    }
+                    sample = pcm_in[i * rx_slots + slot];
+#else
+                    sample = slot_upper16(pcm_in[i * rx_slots + 1]);
+#endif
                 } else if (ch == channels - 1) {
 #if CONFIG_GROKY_MIC_SLOT_SCAN
                     if (ref_slot >= 0) {
@@ -1240,6 +1251,15 @@ static void audio_task(void *arg)
 #endif
                 }
                 feed[i * channels + ch] = sample;
+#if CONFIG_GROKY_AUDIO_DIAG
+                if (ch == channels - 1) {
+                    int mag = sample < 0 ? -sample : sample;
+                    feed_ref_sq += (uint64_t)mag * (uint64_t)mag;
+                    if (mag > feed_ref_peak) {
+                        feed_ref_peak = mag;
+                    }
+                }
+#endif
 #if CONFIG_GROKY_AUDIO_DIAG && !CONFIG_GROKY_MIC_SLOT_SCAN
                 if (ch < 3) {
                     int mag = sample < 0 ? -sample : sample;
@@ -1268,11 +1288,15 @@ static void audio_task(void *arg)
                 snap.words[w] = raw_words[w];
             }
             snap.n = diag_n;
+            snap.feed_ref_sq = feed_ref_sq;
+            snap.feed_ref_peak = feed_ref_peak;
             snap.mic_muted = mic_muted;
             snap.spk_muted = atomic_load(&s_muted);
             diag_publish(&snap);
             sum_sq[0] = sum_sq[1] = sum_sq[2] = sum_sq[3] = 0;
             peak[0] = peak[1] = peak[2] = peak[3] = 0;
+            feed_ref_sq = 0;
+            feed_ref_peak = 0;
             diag_n = 0;
             diag_us = now;
         }

@@ -165,6 +165,11 @@ static void test_followup_stop(void)
            command_gate_speech(COMMAND_ID_STOP, 0.44f, true, true) == COMMAND_ACT_NONE);
     expect("speaking stop without AEC speech still needs 0.85",
            command_gate_speech(COMMAND_ID_STOP, 0.70f, true, false) == COMMAND_ACT_NONE);
+    expect("stop speech rms floor is 20", COMMAND_STOP_SPEECH_RMS == 20);
+    expect("desk speech at rms 25 counts", 25 >= COMMAND_STOP_SPEECH_RMS);
+    expect("desk speech at rms 20 counts", 20 >= COMMAND_STOP_SPEECH_RMS);
+    expect("quiet room under rms 20 does not count", 19 < COMMAND_STOP_SPEECH_RMS);
+    expect("stop speech hold covers MultiNet decode", COMMAND_STOP_SPEECH_HOLD_MS == 1500);
 }
 
 int main(void)

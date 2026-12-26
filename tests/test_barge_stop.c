@@ -85,7 +85,7 @@ static void sim_init(sim_t *s)
     s->gate = 1;
     s->ramp = BARGE_GAIN_FULL_Q15;
     aec_ref_init(&s->ref, s->ref_line, REF_DELAY, REF_DELAY);
-    barge_reset(&s->barge, 0);
+    barge_reset(&s->barge, -MS(BARGE_ARM_MS));
 }
 
 static void sim_free(sim_t *s)
@@ -345,7 +345,7 @@ static void test_uplink_during_playback(void)
 {
     barge_t b;
     memset(&b, 0, sizeof(b));
-    barge_reset(&b, 0);
+    barge_reset(&b, -MS(BARGE_ARM_MS));
     int sent_duplex = 0;
     int sent_old = 0;
     int frames = 0;
