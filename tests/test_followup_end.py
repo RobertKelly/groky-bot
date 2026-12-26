@@ -498,12 +498,19 @@ int main(void)
     expect("speaking stop cancels the reply", g_cancels == 1 && g_posted[GROKY_EVT_LOCAL_DONE] == 1);
     hear(GROKY_STATE_SPEAKING, false, CMD_STOP, 0.70f, "stop");
     expect("speaking stop under 0.85 is echo", g_cancels == 0);
+    g_now = 20000000;
     commands_note_aec_speech(true);
     hear(GROKY_STATE_SPEAKING, false, CMD_STOP, 0.50f, "stop");
     expect("speaking stop at 0.50 with AEC speech cancels", g_cancels == 1 && g_posted[GROKY_EVT_LOCAL_DONE] == 1);
     hear(GROKY_STATE_SPEAKING, false, CMD_STOP, 0.40f, "stop");
     expect("speaking stop under 0.45 with AEC speech is ignored", g_cancels == 0);
     commands_note_aec_speech(false);
+    g_now += 600000;
+    hear(GROKY_STATE_SPEAKING, false, CMD_STOP, 0.594f, "stop");
+    expect("0.594 stop 600 ms after speech still cancels", g_cancels == 1 && g_posted[GROKY_EVT_LOCAL_DONE] == 1);
+    g_now = 20000000 + (int64_t)COMMAND_STOP_SPEECH_HOLD_MS * 1000;
+    hear(GROKY_STATE_SPEAKING, false, CMD_STOP, 0.594f, "stop");
+    expect("0.594 stop after the speech hold is echo", g_cancels == 0);
 
     /* Idle: stop false-fires there and is ignored. */
     hear(GROKY_STATE_IDLE, false, CMD_STOP, 0.99f, "stop");

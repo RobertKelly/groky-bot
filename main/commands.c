@@ -46,11 +46,18 @@ static int s_suppress;
 static bool s_latched;
 static int16_t s_chunk[2048];
 static int s_fill;
-static bool s_aec_speech;
+static int64_t s_aec_speech_until_us;
 
 void commands_note_aec_speech(bool aec_speech)
 {
-    s_aec_speech = aec_speech;
+    if (aec_speech) {
+        s_aec_speech_until_us = esp_timer_get_time() + (int64_t)COMMAND_STOP_SPEECH_HOLD_MS * 1000;
+    }
+}
+
+static bool commands_aec_speech_held(void)
+{
+    return s_aec_speech_until_us != 0 && esp_timer_get_time() < s_aec_speech_until_us;
 }
 
 static void add_phrase(int id, const char *phrase)
@@ -312,7 +319,7 @@ bool commands_feed(const int16_t *samples, int count)
          * the speaker until reboot. */
         if (speaking) {
             const char *why;
-            if (command_gate_speech(live_id, live_prob, true, s_aec_speech) == COMMAND_ACT_STOP) {
+            if (command_gate_speech(live_id, live_prob, true, commands_aec_speech_held()) == COMMAND_ACT_STOP) {
                 handle(CMD_STOP);
             } else if ((why = command_gate_reject(live_id, live_prob, true)) != NULL) {
                 ESP_LOGI(TAG, "%s", why);
