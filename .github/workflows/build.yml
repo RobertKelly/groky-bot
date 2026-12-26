@@ -20,7 +20,7 @@ jobs:
     outputs:
       wake_models: ${{ steps.wake-models.outputs.present }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set firmware version
         run: |
@@ -253,7 +253,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set release tag
         run: |
