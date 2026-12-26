@@ -871,14 +871,14 @@ static void init_afe(void)
         atomic_store(&s_afe_failed, true);
         return;
     }
-    afe_config_t *cfg = afe_config_init(CONFIG_GROKY_AFE_INPUT_FORMAT, models, AFE_TYPE_SR, AFE_MODE_HIGH_PERF);
+    afe_config_t *cfg = afe_config_init(CONFIG_GROKY_AFE_INPUT_FORMAT, models, AFE_TYPE_VC, AFE_MODE_HIGH_PERF);
     if (cfg == NULL) {
         ESP_LOGE(TAG, "afe_config_init failed for format %s", CONFIG_GROKY_AFE_INPUT_FORMAT);
         atomic_store(&s_afe_failed, true);
         return;
     }
     cfg->aec_init = true;
-    cfg->aec_mode = AEC_MODE_SR_HIGH_PERF;
+    cfg->aec_mode = AEC_MODE_VOIP_HIGH_PERF;
     cfg->aec_filter_length = 4;
     cfg->se_init = false;
     cfg->ns_init = false;
@@ -922,24 +922,12 @@ static void init_afe(void)
         atomic_store(&s_afe_failed, true);
         return;
     }
-    if (s_afe->enable_aec == NULL) {
-        ESP_LOGE(TAG, "AFE enable_aec missing");
-        atomic_store(&s_afe_failed, true);
-        return;
-    }
-    int aec_on = s_afe->enable_aec(s_afe_data);
-    ESP_LOGI(TAG, "AFE enable_aec returned %d", aec_on);
-    if (aec_on != 1) {
-        ESP_LOGE(TAG, "AFE AEC did not enable");
-        atomic_store(&s_afe_failed, true);
-        return;
-    }
     atomic_store(&s_afe_ready, true);
     if (s_afe->print_pipeline != NULL) {
         s_afe->print_pipeline(s_afe_data);
     }
     ESP_LOGI(TAG,
-             "AFE ready, format %s, feed %d x %d, fetch %d, mics %d refs %d, speech-recognition high-perf AEC NLP off, VAD_MODE_0",
+             "AFE ready, format %s, feed %d x %d, fetch %d, mics %d refs %d, voice-communication high-perf AEC, VAD_MODE_0",
              CONFIG_GROKY_AFE_INPUT_FORMAT,
              s_afe->get_feed_chunksize(s_afe_data),
              s_afe->get_feed_channel_num(s_afe_data),
@@ -1314,7 +1302,9 @@ static void audio_task(void *arg)
         }
 #endif
         s_prof_q[2] = esp_timer_get_time();
-        s_afe->feed(s_afe_data, feed);
+        if (!mic_muted) {
+            s_afe->feed(s_afe_data, feed);
+        }
         s_prof_q[3] = esp_timer_get_time();
         s_prof_post_seq1 = cpu_watch_seq();
         note_audio_loop(loop_us);

@@ -96,7 +96,7 @@ flowchart LR
   gh -.->|"OTA binary"| grokbot
 ```
 
-- **Audio.** ES7210 mic 1 and the MIC3 speaker loopback feed a one-mic AFE (`MR`) with speech-recognition high-performance AEC with NLP off, and `VAD_MODE_0` (WebRTC NS off). Fetch returns that AEC channel. The ES8311 playback loopback on ES7210 MIC3 runs at 0 dB PGA so it does not clip. Playback leaves through the ES8311 and the onboard NS4150B on GPIO53.
+- **Audio.** ES7210 mic 1 and the MIC3 speaker loopback feed a one-mic AFE (`MR`) with voice-communication high-performance AEC, and `VAD_MODE_0` (WebRTC NS off). Fetch returns that AEC channel. The ES8311 playback loopback on ES7210 MIC3 runs at 0 dB PGA so it does not clip. Playback leaves through the ES8311 and the onboard NS4150B on GPIO53.
 - **Wake.** microWakeWord (v2 manifest format, TFLite Micro) listens offline for "Hey Groky" and "Hey Grok Bot", and optionally "Hey Grok". MultiNet7 runs alongside for offline commands. A screen tap also wakes or cancels.
 - **Cloud and tailnet.** Groky opens its own xAI Realtime WebSocket with the stored `xai-` key and posts questions it cannot answer to the Grok Bot webhook. The callback returns on the tailnet.
 
@@ -240,7 +240,7 @@ The bot writes `GROKY_SETUP_TOKEN` from its vault with `keysetup set <token>`. S
 
 - Waveshare ESP32-P4-WIFI6-Touch-LCD-4C, with Wi-Fi 6 from the onboard ESP32-C6.
 - ES8311 codec and the onboard NS4150B amplifier, enabled on GPIO53.
-- Mic 1 and the ES7210 MIC3 speaker loopback through a one-mic AFE, with full-duplex echo cancellation (AEC with NLP), `VAD_MODE_0`, and WebRTC NS off. The loopback runs at 0 dB PGA so it does not clip.
+- Mic 1 and the ES7210 MIC3 speaker loopback through a one-mic AFE, with voice-communication high-performance echo cancellation, `VAD_MODE_0`, and WebRTC NS off. The loopback runs at 0 dB PGA so it does not clip.
 - Self-trained microWakeWord models for "Hey Groky" and "Hey Grok Bot", with optional "Hey Grok". See [docs/WAKE_WORD.md](docs/WAKE_WORD.md).
 - Core speaker: Shutao 8 ohm 5 W kit driver on the PH2.0 header. Optional upgrade: Dayton Audio ND65-4 in the Rev 11 sealed cup.
 
@@ -249,7 +249,7 @@ The bot writes `GROKY_SETUP_TOKEN` from its vault with `keysetup set <token>`. S
 - **Wake word "Hey Groky" or "Hey Grok Bot"** on microWakeWord (TFLite Micro), or a tap on the screen. Optional "Hey Grok" can run as a third model. MultiNet7 runs alongside for offline commands.
 - **Voice straight to xAI.** The connection is direct, and the xAI session has `web_search` and `x_search` for live public questions. Groky mints a short-lived client secret from the stored `xai_api_key` and opens the realtime WebSocket itself. The session opens on a wake, a tap, a `/speak` line or a Grok Bot callback, and closes once the conversation is over.
 - **Conversation.** After a reply Groky keeps listening for a short follow-up window without the wake word. "Stop" ends it.
-- **Barge-in.** Speaking over a reply interrupts it. "Stop" during a reply ends it. Speech while Groky is thinking cancels the pending reply. A screen tap stops listening, thinking or speaking and returns to idle. Groky's own voice coming back through the mics does not interrupt: the reply keeps playing until an interruption is confirmed. The AFE VAD runs in `VAD_MODE_0`, so quiet desk speech still counts as speech. The speech-recognition AEC leaves NLP off so a person talking over loud playback still reaches MultiNet and barge-in, and barge-in still needs the AEC output to stand above the speaker reference.
+- **Barge-in.** Speaking over a reply interrupts it. "Stop" during a reply ends it. Speech while Groky is thinking cancels the pending reply. A screen tap stops listening, thinking or speaking and returns to idle. Groky's own voice coming back through the mics does not interrupt: the reply keeps playing until an interruption is confirmed. The AFE VAD runs in `VAD_MODE_0`, so quiet desk speech still counts as speech. The voice-communication AEC cancels Groky's playback, and barge-in still needs the AEC output to stand above the speaker reference.
 - **Grok Bot asks.** Questions the voice model cannot answer go to the Grok Bot webhook routine with a callback URL built from Groky's MagicDNS name. The answer comes back on `POST /v1/grokbot/callback` (tailnet only) and is spoken.
 - **"Still checking."** While an answer is pending, Groky says up to two short updates (about 8 s and 22 s after the ask).
 - **Progress, follow-up questions and pushes** from Grok Bot (see [Grok Bot](#grok-bot)), with quiet hours for pushes.
