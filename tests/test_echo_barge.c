@@ -29,7 +29,7 @@ static void expect(const char *name, int cond)
 static void fresh(barge_t *b, int64_t at_ms)
 {
     memset(b, 0, sizeof(*b));
-    barge_reset(b, MS(at_ms));
+    barge_reset(b, MS(at_ms) - MS(BARGE_ARM_MS));
 }
 
 /* One frame of the wake task: playback state first, then the detector. */

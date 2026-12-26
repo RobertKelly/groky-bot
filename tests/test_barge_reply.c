@@ -26,7 +26,7 @@ int main(void)
 {
     barge_t b;
     memset(&b, 0, sizeof(b));
-    barge_reset(&b, 0);
+    barge_reset(&b, -MS(BARGE_ARM_MS));
     int fired = 0;
     for (int t = 1000; t < 5000; t += FRAME) {
         bool word = ((t - 1000) % 900) < 550;
@@ -37,7 +37,7 @@ int main(void)
     expect("echo-only playback is never the person", !barge_heard_person(&b, MS(4960)));
 
     memset(&b, 0, sizeof(b));
-    barge_reset(&b, 0);
+    barge_reset(&b, -MS(BARGE_ARM_MS));
     for (int t = 0; t < 1000; t += FRAME) {
         barge_note_playback(&b, MS(t), true, -1);
         barge_feed(&b, MS(t), FRAME, false, 90, 2600);

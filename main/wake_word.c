@@ -12,6 +12,7 @@
 #include "audio_pipeline.h"
 #include "afe_pcm.h"
 #include "barge.h"
+#include "command_gate.h"
 #include "groky.h"
 #include "convo.h"
 #include "preroll.h"
@@ -378,7 +379,9 @@ static void wake_task(void *arg)
         }
 #endif
         commands_note_aec_speech(result->vad_state == VAD_SPEECH &&
-                                 barge_rms(pcm, (size_t)samples) >= BARGE_FLOOR_RMS);
+                                 barge_rms(pcm, (size_t)samples) >= COMMAND_STOP_SPEECH_RMS &&
+                                 (state_machine_state() != GROKY_STATE_SPEAKING ||
+                                  esp_timer_get_time() >= s_barge.armed_at_us));
         bool local = samples > 0 && commands_feed(pcm, samples);
         bool wake = micro_wake_check(pcm, samples, local);
         if (wake) {

@@ -44,7 +44,7 @@
  *  - the server's VAD hearing speech confirms it too, when the device's
  *    current run has reached BARGE_SERVER_RUN_MS (barge_server_speech). */
 
-#define BARGE_ARM_MS 350
+#define BARGE_ARM_MS 2500
 /* barge-stop: run that confirms the stop. */
 #define BARGE_HOLD_MS 192
 #define BARGE_GAP_MS 64

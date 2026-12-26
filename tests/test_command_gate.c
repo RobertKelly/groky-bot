@@ -165,6 +165,9 @@ static void test_followup_stop(void)
            command_gate_speech(COMMAND_ID_STOP, 0.44f, true, true) == COMMAND_ACT_NONE);
     expect("speaking stop without AEC speech still needs 0.85",
            command_gate_speech(COMMAND_ID_STOP, 0.70f, true, false) == COMMAND_ACT_NONE);
+    expect("stop speech rms floor is 40", COMMAND_STOP_SPEECH_RMS == 40);
+    expect("desk speech at rms 40 counts", 40 >= COMMAND_STOP_SPEECH_RMS);
+    expect("quiet room under rms 40 does not count", 39 < COMMAND_STOP_SPEECH_RMS);
 }
 
 int main(void)

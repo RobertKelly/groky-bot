@@ -38,35 +38,37 @@ int main(void)
     memset(&b, 0, sizeof(b));
 
     /* Talking over Groky fires after the hold time. */
-    barge_reset(&b, 0);
+    barge_reset(&b, -MS(BARGE_ARM_MS));
     int at = run(&b, 1000, 2000, 1, 3000, 2000);
     expect("speech over Groky fires", at >= 0);
     expect("fire waits for the hold time", at >= BARGE_HOLD_MS - FRAME && at <= BARGE_HOLD_MS + FRAME);
 
     /* Residual echo: VAD on, AEC output small next to the reference. */
     memset(&b, 0, sizeof(b));
-    barge_reset(&b, 0);
+    barge_reset(&b, -MS(BARGE_ARM_MS));
     expect("Groky's own echo does not fire", run(&b, 1000, 4000, 1, 900, 8000) < 0);
 
     /* Quiet room under the absolute floor, even with no playback level. */
     memset(&b, 0, sizeof(b));
-    barge_reset(&b, 0);
+    barge_reset(&b, -MS(BARGE_ARM_MS));
     expect("quiet VAD blip does not fire", run(&b, 1000, 4000, 1, BARGE_FLOOR_RMS - 1, 0) < 0);
 
     /* Loud noise the VAD calls non-speech. */
     memset(&b, 0, sizeof(b));
-    barge_reset(&b, 0);
+    barge_reset(&b, -MS(BARGE_ARM_MS));
     expect("non-speech noise does not fire", run(&b, 1000, 4000, 0, 6000, 1000) < 0);
 
     /* AEC still converging right after playback starts. */
     memset(&b, 0, sizeof(b));
     barge_reset(&b, MS(5000));
     expect("no fire while AEC converges", run(&b, 5000, BARGE_ARM_MS - FRAME, 1, 5000, 100) < 0);
+    barge_reset(&b, MS(5000));
+    expect("no fire 580 ms into playback", run(&b, 5000, 580, 1, 7596, 3638) < 0);
     expect("fires once armed", run(&b, 5000 + BARGE_ARM_MS, 1000, 1, 5000, 100) >= 0);
 
     /* Short words (a cough, "uh") under the hold time do not fire. */
     memset(&b, 0, sizeof(b));
-    barge_reset(&b, 0);
+    barge_reset(&b, -MS(BARGE_ARM_MS));
     int fired = 0;
     for (int k = 0; k < 10; k++) {
         int64_t t0 = 1000 + k * 500;
@@ -77,7 +79,7 @@ int main(void)
 
     /* A one-frame VAD dropout inside real speech is tolerated. */
     memset(&b, 0, sizeof(b));
-    barge_reset(&b, 0);
+    barge_reset(&b, -MS(BARGE_ARM_MS));
     int hit = run(&b, 1000, 160, 1, 4000, 1000) >= 0;
     hit |= run(&b, 1160, FRAME, 0, 0, 1000) >= 0;
     hit |= run(&b, 1160 + FRAME, 200, 1, 4000, 1000) >= 0;
@@ -85,7 +87,7 @@ int main(void)
 
     /* Cooldown: a second fire right after the first is held off. */
     memset(&b, 0, sizeof(b));
-    barge_reset(&b, 0);
+    barge_reset(&b, -MS(BARGE_ARM_MS));
     at = run(&b, 1000, 1000, 1, 4000, 1000);
     int again = run(&b, 1000 + at + FRAME, BARGE_COOLDOWN_MS - 400, 1, 4000, 1000);
     expect("cooldown holds a second fire", at >= 0 && again < 0);
@@ -110,7 +112,7 @@ int main(void)
     {
         barge_t k;
         memset(&k, 0, sizeof(k));
-        barge_reset(&k, 0);
+        barge_reset(&k, -MS(BARGE_ARM_MS));
         int fired = -1;
         int64_t t0 = 2000;
         /* 64 ms speech, 64 ms dropout (tolerated), then speech to the fire. */
@@ -133,7 +135,7 @@ int main(void)
     {
         barge_t d;
         memset(&d, 0, sizeof(d));
-        barge_reset(&d, 0);
+        barge_reset(&d, -MS(BARGE_ARM_MS));
         int t = 1000;
         int early = barge_feed(&d, MS(t), FRAME, true, 3000, 2000);
         expect("a qualifying frame is the person", barge_heard_person(&d, MS(t)));
@@ -158,7 +160,7 @@ int main(void)
 
         barge_t e;
         memset(&e, 0, sizeof(e));
-        barge_reset(&e, 0);
+        barge_reset(&e, -MS(BARGE_ARM_MS));
         int fired = 0;
         int person = 0;
         for (int s = 1000; s < 5000; s += FRAME) {
@@ -168,7 +170,7 @@ int main(void)
         expect("residual echo never fires", !fired);
         expect("residual echo is never the person", !person);
         memset(&e, 0, sizeof(e));
-        barge_reset(&e, 0);
+        barge_reset(&e, -MS(BARGE_ARM_MS));
         for (int s = 1000; s < 3000; s += FRAME) {
             fired |= barge_feed(&e, MS(s), FRAME, true, BARGE_FLOOR_RMS - 1, 0);
             fired |= barge_feed(&e, MS(s), FRAME, false, 6000, 1000);
@@ -185,7 +187,7 @@ int main(void)
         expect("no fire before the AEC has armed", !fired);
         barge_t g;
         memset(&g, 0, sizeof(g));
-        barge_reset(&g, 0);
+        barge_reset(&g, -MS(BARGE_ARM_MS));
         barge_note_playback(&g, MS(5000), true, 300);
         fired = 0;
         for (int s = 0; s < 300; s += FRAME) {
@@ -198,7 +200,7 @@ int main(void)
     {
         barge_t h;
         memset(&h, 0, sizeof(h));
-        barge_reset(&h, 0);
+        barge_reset(&h, -MS(BARGE_ARM_MS));
         int t = 1000;
         int fired = 0;
         for (int s = 0; s < 5; s++, t += FRAME) {
@@ -214,7 +216,7 @@ int main(void)
         expect("self-voice: a later burst starts a fresh run, no stop", !fired);
 
         memset(&h, 0, sizeof(h));
-        barge_reset(&h, 0);
+        barge_reset(&h, -MS(BARGE_ARM_MS));
         t = 1000;
         fired = 0;
         for (int s = 0; s < 5; s++, t += FRAME) {
@@ -233,7 +235,7 @@ int main(void)
     {
         barge_t s;
         memset(&s, 0, sizeof(s));
-        barge_reset(&s, 0);
+        barge_reset(&s, -MS(BARGE_ARM_MS));
         expect("server speech before the arm does not stop", !barge_server_speech(&s, MS(100)));
         for (int t = 1000; t < 3000; t += FRAME) {
             barge_feed(&s, MS(t), FRAME, true, 900, 8000);
@@ -248,7 +250,7 @@ int main(void)
         expect("cooldown after a stop", !barge_server_speech(&s, MS(3250)));
 
         memset(&s, 0, sizeof(s));
-        barge_reset(&s, 0);
+        barge_reset(&s, -MS(BARGE_ARM_MS));
         for (int k = 0; k < BARGE_SERVER_RUN_MS / FRAME - 1; k++) {
             barge_feed(&s, MS(1000 + k * FRAME), FRAME, true, 3000, 2000);
         }
@@ -256,13 +258,13 @@ int main(void)
                !barge_server_speech(&s, MS(1200)));
 
         memset(&s, 0, sizeof(s));
-        barge_reset(&s, 0);
+        barge_reset(&s, -MS(BARGE_ARM_MS));
         barge_feed(&s, MS(1000), FRAME, true, 3000, 2000);
         expect("self-voice: one qualifying frame plus server speech does not stop",
                !barge_server_speech(&s, MS(1100)));
 
         memset(&s, 0, sizeof(s));
-        barge_reset(&s, 0);
+        barge_reset(&s, -MS(BARGE_ARM_MS));
         int t = 1000;
         for (int k = 0; k < BARGE_SERVER_RUN_MS / FRAME; k++, t += FRAME) {
             barge_feed(&s, MS(t), FRAME, true, 3000, 2000);
@@ -270,7 +272,7 @@ int main(void)
         barge_feed(&s, MS(t), FRAME, false, 100, 2000);
         expect("server speech within a gap of the run stops", barge_server_speech(&s, MS(t)));
         memset(&s, 0, sizeof(s));
-        barge_reset(&s, 0);
+        barge_reset(&s, -MS(BARGE_ARM_MS));
         t = 1000;
         for (int k = 0; k < BARGE_SERVER_RUN_MS / FRAME + 1; k++, t += FRAME) {
             barge_feed(&s, MS(t), FRAME, true, 3000, 2000);
@@ -389,11 +391,12 @@ int main(void)
         expect("self-voice: BARGE_SERVER_RUN_MS stays under BARGE_HOLD_MS (192)",
                BARGE_SERVER_RUN_MS < BARGE_HOLD_MS && BARGE_HOLD_MS == 192);
         expect("hush-gate: BARGE_FLOOR_RMS is 180", BARGE_FLOOR_RMS == 180);
+        expect("linear AEC arm window is 2500 ms", BARGE_ARM_MS == 2500);
         expect("echo-gate: BARGE_REF_RATIO_X100 is 20", BARGE_REF_RATIO_X100 == 20);
 
         barge_t a;
         memset(&a, 0, sizeof(a));
-        barge_reset(&a, 0);
+        barge_reset(&a, -MS(BARGE_ARM_MS));
         int person = 0;
         int fired = 0;
         for (int k = 0; k < 10; k++) {
@@ -409,20 +412,20 @@ int main(void)
         expect("hush-gate a: a two-frame 120 rms echo spike does not stop", !fired);
         expect("hush-gate a: the 120 rms echo spike is not the person", !person);
         memset(&a, 0, sizeof(a));
-        barge_reset(&a, 0);
+        barge_reset(&a, -MS(BARGE_ARM_MS));
         for (int t = 1000; t < 4000; t += FRAME) {
             fired |= barge_feed(&a, MS(t), FRAME, true, 120, 1500);
         }
         expect("hush-gate a: a sustained 120 rms echo does not stop", !fired && !barge_server_speech(&a, MS(4000)));
         memset(&a, 0, sizeof(a));
-        barge_reset(&a, 0);
+        barge_reset(&a, -MS(BARGE_ARM_MS));
         for (int t = 1000; t < 4000; t += FRAME) {
             fired |= barge_feed(&a, MS(t), FRAME, true, 140, 3000);
         }
         expect("hush-gate a: echo above the floor at 5% of the reference does not stop",
                !fired && !barge_server_speech(&a, MS(4000)));
         memset(&a, 0, sizeof(a));
-        barge_reset(&a, 0);
+        barge_reset(&a, -MS(BARGE_ARM_MS));
         int server = 0;
         for (int k = 0; k < 10; k++) {
             int64_t t0 = 1000 + k * 300;
@@ -440,7 +443,7 @@ int main(void)
 
         barge_t b2;
         memset(&b2, 0, sizeof(b2));
-        barge_reset(&b2, 0);
+        barge_reset(&b2, -MS(BARGE_ARM_MS));
         const int mic = 600;
         const int ref = 2500;
         int agree_run = -1;
@@ -458,14 +461,14 @@ int main(void)
         expect("self-voice b: the device backs the server from 128 ms of run", agree_run == 128);
         expect("hush-gate b: and confirms the barge-in at 192 ms", fire_run == 192);
         memset(&b2, 0, sizeof(b2));
-        barge_reset(&b2, 0);
+        barge_reset(&b2, -MS(BARGE_ARM_MS));
         fired = 0;
         for (int t = 1000; t < 3000; t += FRAME) {
             fired |= barge_feed(&b2, MS(t), FRAME, true, BARGE_FLOOR_RMS - 1, 0);
         }
         expect("hush-gate b: just under the floor never stops", !fired && !barge_server_speech(&b2, MS(3000)));
         memset(&b2, 0, sizeof(b2));
-        barge_reset(&b2, 0);
+        barge_reset(&b2, -MS(BARGE_ARM_MS));
         fired = 0;
         for (int t = 1000; t < 3000; t += FRAME) {
             fired |= barge_feed(&b2, MS(t), FRAME, true, 700, 4000);
@@ -479,7 +482,7 @@ int main(void)
         for (int i = 0; i < 3; i++) {
             barge_t e;
             memset(&e, 0, sizeof(e));
-            barge_reset(&e, 0);
+            barge_reset(&e, -MS(BARGE_ARM_MS));
             barge_ref_track(&e, MS(900), FRAME, logged[i][1]);
             int fired = 0;
             int person = 0;
@@ -493,7 +496,7 @@ int main(void)
         }
         barge_t p;
         memset(&p, 0, sizeof(p));
-        barge_reset(&p, 0);
+        barge_reset(&p, -MS(BARGE_ARM_MS));
         barge_ref_track(&p, MS(900), FRAME, 4915);
         int at = -1;
         for (int t = 1000; t < 2000 && at < 0; t += FRAME) {
@@ -504,7 +507,7 @@ int main(void)
         expect("echo-gate: a person clearly above the held echo still fires at BARGE_HOLD_MS", at == BARGE_HOLD_MS);
 
         memset(&p, 0, sizeof(p));
-        barge_reset(&p, 0);
+        barge_reset(&p, -MS(BARGE_ARM_MS));
         int confirmed_at = -1;
         int heard_at = -1;
         for (int t = 1000; t < 1200; t += FRAME) {
