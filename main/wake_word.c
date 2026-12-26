@@ -263,6 +263,11 @@ static void wake_task(void *arg)
     }
     const esp_afe_sr_iface_t *afe = audio_pipeline_afe();
     esp_afe_sr_data_t *data = audio_pipeline_afe_data();
+    int mono_cap = afe->get_fetch_chunksize(data);
+    int16_t *afe_mono = NULL;
+    if (mono_cap > 0) {
+        afe_mono = heap_caps_malloc((size_t)mono_cap * sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    }
     commands_start();
     if (micro_wake_start()) {
         int n = micro_wake_model_count();
@@ -297,7 +302,8 @@ static void wake_task(void *arg)
         if (result->data != NULL && result->data_size > 0) {
             samples = result->data_size / (int)sizeof(int16_t);
         }
-        const int16_t *pcm = afe_pcm_frame(result->data, result->raw_data, result->trigger_channel_id, samples);
+        const int16_t *pcm = afe_pcm_frame(result->data, result->raw_data, result->raw_data_channels,
+                                           result->trigger_channel_id, samples, afe_mono, mono_cap);
 #if CONFIG_GROKY_AUDIO_DIAG
         static int logged_fetch;
         static int64_t afe_diag_us;

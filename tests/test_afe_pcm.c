@@ -17,14 +17,23 @@ static void expect(const char *name, int cond)
 int main(void)
 {
     int16_t data[4] = {9, 9, 9, 9};
-    int16_t raw[8] = {1, 2, 3, 4, 50, 60, 70, 80};
+    int16_t raw[12] = {1, 40, 70, 2, 50, 80, 3, 60, 90, 4, 65, 95};
+    int16_t mono[4] = {0};
 
-    expect("channel 0 keeps fetch data", afe_pcm_frame(data, raw, 0, 4) == data);
-    expect("raw last channel uses processed channel 0", afe_pcm_frame(data, raw, 2, 4) == raw);
-    expect("processed channel 0 sample", afe_pcm_frame(data, raw, 2, 4)[0] == 1);
-    expect("missing raw data keeps fetch data", afe_pcm_frame(data, NULL, 2, 4) == data);
-    expect("empty frame keeps fetch data", afe_pcm_frame(data, raw, 2, 0) == data);
-    expect("null fetch data stays null", afe_pcm_frame(NULL, NULL, 0, 4) == NULL);
+    expect("channel 0 keeps fetch data", afe_pcm_frame(data, raw, 3, 0, 4, mono, 4) == data);
+    const int16_t *pcm = afe_pcm_frame(data, raw, 3, 2, 4, mono, 4);
+    expect("later trigger deinterleaves channel 0", pcm == mono);
+    expect("channel 0 sample 0", pcm[0] == 1);
+    expect("channel 0 sample 1", pcm[1] == 2);
+    expect("channel 0 sample 2", pcm[2] == 3);
+    expect("channel 0 sample 3", pcm[3] == 4);
+    expect("channel 1 is not copied", pcm[1] != 40);
+    expect("missing raw data keeps fetch data", afe_pcm_frame(data, NULL, 3, 2, 4, mono, 4) == data);
+    expect("single raw channel keeps fetch data", afe_pcm_frame(data, raw, 1, 2, 4, mono, 4) == data);
+    expect("short mono buffer keeps fetch data", afe_pcm_frame(data, raw, 3, 2, 4, mono, 3) == data);
+    expect("missing mono buffer keeps fetch data", afe_pcm_frame(data, raw, 3, 2, 4, NULL, 4) == data);
+    expect("empty frame keeps fetch data", afe_pcm_frame(data, raw, 3, 2, 0, mono, 4) == data);
+    expect("null fetch data stays null", afe_pcm_frame(NULL, NULL, 3, 0, 4, mono, 4) == NULL);
 
     if (g_failed) {
         fprintf(stderr, "%d afe pcm checks failed\n", g_failed);
