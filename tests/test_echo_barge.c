@@ -166,8 +166,10 @@ static void test_echo_listen_window(void)
     fresh(&b, 0);
     frame(&b, 1000, true, -1, 0, 0, 7000);
     frame(&b, 1032, false, -1, 0, 0, 0);
-    expect("echo listen stays up through the tail", barge_echo_listen(&b, MS(1032 + BARGE_TAIL_MS - 1)));
-    expect("echo listen ends with the tail", !barge_echo_listen(&b, MS(1032 + BARGE_TAIL_MS)));
+    expect("echo listen stays up past the uplink tail", barge_echo_listen(&b, MS(1032 + BARGE_TAIL_MS)));
+    expect("echo listen covers late server VAD", barge_echo_listen(&b, MS(1032 + 1370)));
+    expect("echo listen ends after the server VAD window", !barge_echo_listen(&b, MS(1032 + BARGE_ECHO_LISTEN_MS)));
+    expect("uplink tail still ends at BARGE_TAIL_MS", !barge_echo_guard(&b, MS(1032 + BARGE_TAIL_MS)));
 
     fresh(&b, 0);
     barge_ref_track(&b, MS(900), FRAME, 7013);

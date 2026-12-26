@@ -899,6 +899,8 @@ static void init_afe(void)
     cfg->afe_perferred_priority = 5;
     cfg->memory_alloc_mode = AFE_MEMORY_ALLOC_MORE_PSRAM;
     cfg->wakenet_init = false;
+    cfg->fixed_first_channel = false;
+    cfg->fixed_output_channel = false;
     afe_config_check(cfg);
 
     s_afe = esp_afe_handle_from_config(cfg);

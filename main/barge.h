@@ -58,6 +58,7 @@
 #define BARGE_REF_DECAY_MS 200
 #define BARGE_DRAIN_BLOCK_MS 600
 #define BARGE_TAIL_MS 500
+#define BARGE_ECHO_LISTEN_MS 2000
 /* VAD onset lag (128 ms) plus one 32 ms frame. */
 #define BARGE_LEAD_MS 160
 #define BARGE_SERVER_RUN_MS 128

@@ -4205,8 +4205,8 @@ void voice_client_set_uplink(bool enable)
             s_echo_cancel_next = false;
             s_user_noted = false;
         } else {
-            s_echo_listen_until_us = esp_timer_get_time() + (int64_t)BARGE_TAIL_MS * 1000;
-            s_gain_hold_until_us = s_echo_listen_until_us;
+            s_echo_listen_until_us = esp_timer_get_time() + (int64_t)BARGE_ECHO_LISTEN_MS * 1000;
+            s_gain_hold_until_us = esp_timer_get_time() + (int64_t)BARGE_TAIL_MS * 1000;
             s_user_noted = false;
         }
         ESP_LOGI(TAG, "%s", fresh ? "uplink stays on, new turn after the reply" : "uplink on");
@@ -4515,8 +4515,8 @@ void voice_client_barge_in(const int16_t *pcm, size_t samples)
         ESP_LOGI(TAG, "barge-in truncate at %d ms", heard_ms);
         s_reply_item[0] = '\0';
     }
-    s_echo_listen_until_us = esp_timer_get_time() + (int64_t)BARGE_TAIL_MS * 1000;
-    s_gain_hold_until_us = s_echo_listen_until_us;
+    s_echo_listen_until_us = esp_timer_get_time() + (int64_t)BARGE_ECHO_LISTEN_MS * 1000;
+    s_gain_hold_until_us = esp_timer_get_time() + (int64_t)BARGE_TAIL_MS * 1000;
     if (!s_user_noted) {
         s_echo_turn = true;
         s_echo_turn_us = esp_timer_get_time();

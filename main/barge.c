@@ -54,11 +54,11 @@ void barge_note_playback(barge_t *b, int64_t now_us, bool busy, int drain_ms)
             b->blocked_until_us = now_us + (int64_t)BARGE_TAIL_MS * 1000;
         }
     } else if (b->was_busy) {
-        b->echo_listen_until_us = now_us + (int64_t)BARGE_TAIL_MS * 1000;
+        b->echo_listen_until_us = now_us + (int64_t)BARGE_ECHO_LISTEN_MS * 1000;
         if (b->skip_tail) {
             b->blocked_until_us = 0;
         } else {
-            b->blocked_until_us = b->echo_listen_until_us;
+            b->blocked_until_us = now_us + (int64_t)BARGE_TAIL_MS * 1000;
         }
         b->skip_tail = false;
     }
@@ -156,7 +156,7 @@ static void fire(barge_t *b, int64_t now_us)
         b->fired_span_ms = b->run_ms;
     }
     b->skip_tail = true;
-    b->echo_listen_until_us = now_us + (int64_t)BARGE_TAIL_MS * 1000;
+    b->echo_listen_until_us = now_us + (int64_t)BARGE_ECHO_LISTEN_MS * 1000;
     b->run_ms = 0;
     b->gap_ms = 0;
     b->run_start_us = 0;

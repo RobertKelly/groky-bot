@@ -304,8 +304,8 @@ static void wake_task(void *arg)
         static int afe_peak;
         if (!logged_fetch) {
             logged_fetch = 1;
-            ESP_LOGI(TAG, "AFE fetch %d bytes (%d samples), vad %d", result->data_size, samples,
-                     (int)result->vad_state);
+            ESP_LOGI(TAG, "AFE fetch %d bytes (%d samples), vad %d, channel %d", result->data_size, samples,
+                     (int)result->vad_state, result->trigger_channel_id);
         }
         if (result->data != NULL) {
             for (int i = 0; i < samples; i++) {

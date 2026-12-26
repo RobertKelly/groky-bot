@@ -96,7 +96,7 @@ flowchart LR
   gh -.->|"OTA binary"| grokbot
 ```
 
-- **Audio.** ES7210 dual mics feed dual-mic BSS beamforming (`se_init=true`), full-duplex high-performance AEC with NLP at AGGR, and `VAD_MODE_0` (WebRTC NS off). The ES8311 playback loopback on ES7210 MIC3 runs at 0 dB PGA so it does not clip. Playback leaves through the ES8311 and the onboard NS4150B on GPIO53.
+- **Audio.** ES7210 dual mics feed dual-mic BSS beamforming (`se_init=true`), full-duplex high-performance AEC with NLP at AGGR, and `VAD_MODE_0` (WebRTC NS off). AFE fetch returns the processed channel (`fixed_first_channel=false`) because wake runs outside the AFE. The ES8311 playback loopback on ES7210 MIC3 runs at 0 dB PGA so it does not clip. Playback leaves through the ES8311 and the onboard NS4150B on GPIO53.
 - **Wake.** microWakeWord (v2 manifest format, TFLite Micro) listens offline for "Hey Groky" and "Hey Grok Bot", and optionally "Hey Grok". MultiNet7 runs alongside for offline commands. A screen tap also wakes or cancels.
 - **Cloud and tailnet.** Groky opens its own xAI Realtime WebSocket with the stored `xai-` key and posts questions it cannot answer to the Grok Bot webhook. The callback returns on the tailnet.
 
