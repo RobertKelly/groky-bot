@@ -249,7 +249,7 @@ The bot writes `GROKY_SETUP_TOKEN` from its vault with `keysetup set <token>`. S
 - **Wake word "Hey Groky" or "Hey Grok Bot"** on microWakeWord (TFLite Micro), or a tap on the screen. Optional "Hey Grok" can run as a third model. MultiNet7 runs alongside for offline commands.
 - **Voice straight to xAI.** The connection is direct, and the xAI session has `web_search` and `x_search` for live public questions. Groky mints a short-lived client secret from the stored `xai_api_key` and opens the realtime WebSocket itself. The session opens on a wake, a tap, a `/speak` line or a Grok Bot callback, and closes once the conversation is over.
 - **Conversation.** After a reply Groky keeps listening for a short follow-up window without the wake word. "Stop" ends it.
-- **Barge-in.** Speaking over a reply interrupts it. "Stop" during a reply ends it. Speech while Groky is thinking cancels the pending reply. A screen tap cancels thinking or speaking. Groky's own voice coming back through the mics does not interrupt: the reply keeps playing until an interruption is confirmed. The AFE VAD runs in `VAD_MODE_0`, so quiet desk speech still counts as speech. The speech-recognition AEC leaves NLP off so a person talking over loud playback still reaches MultiNet and barge-in, and barge-in still needs the AEC output to stand above the speaker reference.
+- **Barge-in.** Speaking over a reply interrupts it. "Stop" during a reply ends it. Speech while Groky is thinking cancels the pending reply. A screen tap stops listening, thinking or speaking and returns to idle. Groky's own voice coming back through the mics does not interrupt: the reply keeps playing until an interruption is confirmed. The AFE VAD runs in `VAD_MODE_0`, so quiet desk speech still counts as speech. The speech-recognition AEC leaves NLP off so a person talking over loud playback still reaches MultiNet and barge-in, and barge-in still needs the AEC output to stand above the speaker reference.
 - **Grok Bot asks.** Questions the voice model cannot answer go to the Grok Bot webhook routine with a callback URL built from Groky's MagicDNS name. The answer comes back on `POST /v1/grokbot/callback` (tailnet only) and is spoken.
 - **"Still checking."** While an answer is pending, Groky says up to two short updates (about 8 s and 22 s after the ask).
 - **Progress, follow-up questions and pushes** from Grok Bot (see [Grok Bot](#grok-bot)), with quiet hours for pushes.
@@ -330,8 +330,8 @@ The 720×720 round screen shows the vector face: 25 body shapes (round, squircle
 
 | Input | What Groky does |
 | --- | --- |
-| Tap | Start listening, or end the turn while listening. While speaking, thinking or waiting on Grok Bot, a tap cancels. A tap stops a ringing timer. A tap snoozes a ringing alarm. |
-| Double tap | Mic mute / Do Not Disturb: sleepy pose, dimmer backlight, kept across reboots. A double tap dismisses a ringing or snoozed alarm. |
+| Tap | Start listening from idle. While listening, speaking, thinking or waiting on Grok Bot, a tap stops the turn and returns to idle. A tap stops a ringing timer. A tap snoozes a ringing alarm. |
+| Double tap | Mic mute / Do Not Disturb: sleepy pose, dimmer backlight, kept across reboots. Works while idle, listening, speaking, thinking or waiting. If a turn is active, Groky stops it and enters Do Not Disturb. A double tap dismisses a ringing or snoozed alarm. |
 | Swipe left / right | Change colour |
 | Swipe up / down | Change shape, including the full-screen eyes-only look |
 | Hold the right rim about 1 s, then slide | Volume, shown as an arc on the right rim |

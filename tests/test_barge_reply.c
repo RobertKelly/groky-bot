@@ -80,6 +80,9 @@ int main(void)
     expect("thinking tap cancels the reply", tg_resolve_tap(&tap) == TG_TAP_CANCEL_REPLY);
     tap.phase = 3;
     expect("speaking tap cancels the reply", tg_resolve_tap(&tap) == TG_TAP_CANCEL_REPLY);
+    tap.phase = 1;
+    expect("listening tap ends the turn", tg_resolve_tap(&tap) == TG_TAP_STOP_LISTEN);
+    expect("listening stop acts on release", tg_tap_is_instant(TG_TAP_STOP_LISTEN));
 
     if (g_failed) {
         fprintf(stderr, "%d barge-reply checks failed\n", g_failed);

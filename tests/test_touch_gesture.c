@@ -283,6 +283,47 @@ static void test_tap_swipe(void)
     tg_cancel_wait(&g);
     f = idle_until(&g, 90, 600);
     expect("a cancelled tap never becomes a single tap", !(f & TG_F_SINGLE));
+
+    tg_init(&g, 50);
+    hold(&g, 360, 360, 1, 0, 50, NULL);
+    lift(&g, 80, NULL);
+    hold(&g, 360, 360, 1, 300, 120, NULL);
+    f = lift(&g, 470, NULL);
+    expect("second press inside 350 ms is a double tap even if release is later", (f & TG_F_DOUBLE) != 0);
+    f = idle_until(&g, 440, 900);
+    expect("that double tap leaves no single tap", !(f & TG_F_SINGLE));
+
+    tg_init(&g, 50);
+    hold(&g, 360, 360, 1, 0, 50, NULL);
+    lift(&g, 80, NULL);
+    hold(&g, 360, 360, 1, 450, 40, NULL);
+    f = lift(&g, 500, NULL);
+    expect("second press after 350 ms is not a double tap", !(f & TG_F_DOUBLE));
+
+    tg_init(&g, 50);
+    hold(&g, 360, 360, 1, 0, 50, NULL);
+    lift(&g, 80, NULL);
+    tg_consume_single(&g);
+    f = idle_until(&g, 90, 500);
+    expect("a consumed tap never becomes a single tap", !(f & TG_F_SINGLE));
+
+    tg_init(&g, 50);
+    hold(&g, 360, 360, 1, 0, 50, NULL);
+    lift(&g, 80, NULL);
+    tg_consume_single(&g);
+    hold(&g, 360, 360, 1, 200, 50, NULL);
+    f = lift(&g, 260, NULL);
+    expect("a consumed tap still accepts a double tap", (f & TG_F_DOUBLE) != 0);
+    f = idle_until(&g, 270, 800);
+    expect("consumed then double leaves no single tap", !(f & TG_F_SINGLE));
+
+    tg_init(&g, 50);
+    hold(&g, 360, 360, 1, 0, 50, NULL);
+    lift(&g, 80, NULL);
+    f = hold(&g, 360, 360, 1, 200, 280, NULL);
+    expect("holding the second tap past 350 ms does not fire single", !(f & TG_F_SINGLE));
+    f = lift(&g, 490, NULL);
+    expect("release of that held second tap is still a double tap", (f & TG_F_DOUBLE) != 0);
 }
 
 static void test_resolve(void)
@@ -291,7 +332,7 @@ static void test_resolve(void)
     c.phase = 0;
     expect("idle tap talks", tg_resolve_tap(&c) == TG_TAP_TALK);
     c.phase = 1;
-    expect("listening tap talks (ends the turn)", tg_resolve_tap(&c) == TG_TAP_TALK);
+    expect("listening tap ends the turn", tg_resolve_tap(&c) == TG_TAP_STOP_LISTEN);
     c.phase = 3;
     expect("speaking tap cancels the reply", tg_resolve_tap(&c) == TG_TAP_CANCEL_REPLY);
     c.phase = 2;
@@ -300,6 +341,8 @@ static void test_resolve(void)
     expect("thinking on a Grok Bot ask cancels the wait", tg_resolve_tap(&c) == TG_TAP_CANCEL_WAIT);
     c.phase = 0;
     expect("idle with a pending Grok Bot answer cancels the wait", tg_resolve_tap(&c) == TG_TAP_CANCEL_WAIT);
+    c.phase = 1;
+    expect("listening with a pending Grok Bot answer ends the turn", tg_resolve_tap(&c) == TG_TAP_STOP_LISTEN);
     c.awaiting_answer = false;
     c.timer_ringing = true;
     for (int phase = 0; phase <= 3; phase++) {
@@ -313,7 +356,10 @@ static void test_resolve(void)
     expect("DND tap does not talk", tg_resolve_tap(&c) == TG_TAP_MUTED);
     c.phase = 3;
     expect("DND still lets a tap stop a reply", tg_resolve_tap(&c) == TG_TAP_CANCEL_REPLY);
-    /* A ringing timer must never start listening. */
+    c.phase = 1;
+    expect("DND still lets a tap end listening", tg_resolve_tap(&c) == TG_TAP_STOP_LISTEN);
+    c.phase = 2;
+    expect("DND still lets a tap stop thinking", tg_resolve_tap(&c) == TG_TAP_CANCEL_REPLY);
     int never_talks = 1;
     for (int phase = 0; phase <= 3; phase++) {
         for (int w = 0; w <= 1; w++) {
@@ -327,8 +373,27 @@ static void test_resolve(void)
     }
     expect("no ringing-timer context ever starts listening", never_talks);
     expect("stops act on release", tg_tap_is_instant(TG_TAP_STOP_TIMER) && tg_tap_is_instant(TG_TAP_CANCEL_WAIT) &&
-                                       tg_tap_is_instant(TG_TAP_CANCEL_REPLY));
+                                       tg_tap_is_instant(TG_TAP_CANCEL_REPLY) && tg_tap_is_instant(TG_TAP_STOP_LISTEN));
     expect("talk waits for the double tap window", !tg_tap_is_instant(TG_TAP_TALK) && !tg_tap_is_instant(TG_TAP_MUTED));
+
+    tg_tap_ctx_t d = {0};
+    expect("idle double tap does not stop a turn", !tg_double_tap_stops_turn(&d));
+    d.phase = 1;
+    expect("listening double tap stops the turn", tg_double_tap_stops_turn(&d));
+    d.phase = 2;
+    expect("thinking double tap stops the turn", tg_double_tap_stops_turn(&d));
+    d.phase = 3;
+    expect("speaking double tap stops the turn", tg_double_tap_stops_turn(&d));
+    d.phase = 0;
+    d.awaiting_answer = true;
+    expect("waiting double tap stops the turn", tg_double_tap_stops_turn(&d));
+    d.timer_ringing = true;
+    expect("a ringing timer keeps double tap from stopping a turn", !tg_double_tap_stops_turn(&d));
+    d.timer_ringing = false;
+    d.muted = true;
+    d.phase = 3;
+    d.awaiting_answer = false;
+    expect("DND speaking still stops the turn on double tap", tg_double_tap_stops_turn(&d));
 }
 
 int main(void)

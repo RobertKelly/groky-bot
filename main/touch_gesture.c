@@ -29,6 +29,8 @@ void tg_init(touch_gesture_t *g, int volume)
     g->tick_ms = -1000000;
     g->release_ms = 0;
     g->wait_tap = false;
+    g->second_armed = false;
+    g->single_done = false;
     g->tap_ms = 0;
     g->tap_x = g->tap_y = 0;
 }
@@ -51,6 +53,13 @@ bool tg_in_right_edge(int x, int y)
 void tg_cancel_wait(touch_gesture_t *g)
 {
     g->wait_tap = false;
+    g->second_armed = false;
+    g->single_done = false;
+}
+
+void tg_consume_single(touch_gesture_t *g)
+{
+    g->single_done = true;
 }
 
 static int travel(const touch_gesture_t *g)
@@ -85,8 +94,17 @@ static void on_press(touch_gesture_t *g, tg_out_t *out, int x, int y, int points
         g->mode = TG_MODE_MULTI;
         g->multi_ms = now;
         g->wait_tap = false;
+        g->second_armed = false;
+        g->single_done = false;
         out->flags |= TG_F_MULTI | TG_F_CONSUMED;
         return;
+    }
+    if (g->wait_tap && now - g->tap_ms <= TG_DOUBLE_TAP_MS) {
+        g->second_armed = true;
+    } else {
+        g->wait_tap = false;
+        g->second_armed = false;
+        g->single_done = false;
     }
     g->mode = TG_MODE_PRESS;
 }
@@ -103,6 +121,8 @@ static void on_hold(touch_gesture_t *g, tg_out_t *out, int x, int y, int points,
         g->mode = TG_MODE_MULTI;
         g->multi_ms = now;
         g->wait_tap = false;
+        g->second_armed = false;
+        g->single_done = false;
         g->x0 = x;
         g->y0 = y;
         out->flags |= TG_F_MULTI;
@@ -126,6 +146,8 @@ static void on_hold(touch_gesture_t *g, tg_out_t *out, int x, int y, int points,
                 g->vol_v0 = g->volume;
                 g->tick_step = g->volume / TG_VOLUME_STEP;
                 g->wait_tap = false;
+                g->second_armed = false;
+                g->single_done = false;
                 out->flags |= TG_F_VOLUME_ENTER | TG_F_CONSUMED;
                 out->volume = g->volume;
             }
@@ -134,6 +156,8 @@ static void on_hold(touch_gesture_t *g, tg_out_t *out, int x, int y, int points,
         if (held >= TG_LONG_HOLD_MS) {
             g->mode = TG_MODE_SPENT;
             g->wait_tap = false;
+            g->second_armed = false;
+            g->single_done = false;
             out->flags |= TG_F_SETTINGS | TG_F_HOLD_CANCEL | TG_F_CONSUMED;
         } else if (held >= TG_LONG_CUE_MS) {
             out->flags |= TG_F_HOLD_CUE;
@@ -193,15 +217,18 @@ static void on_release(touch_gesture_t *g, tg_out_t *out, int64_t now)
     out->y = g->y;
     if (mode == TG_MODE_VOLUME) {
         g->release_ms = now;
+        g->second_armed = false;
         out->flags |= TG_F_VOLUME_EXIT | TG_F_CONSUMED;
         out->volume = g->volume;
         return;
     }
     if (mode == TG_MODE_MULTI) {
+        g->second_armed = false;
         out->flags |= TG_F_HOLD_CANCEL | TG_F_CONSUMED;
         return;
     }
     if (mode == TG_MODE_SPENT) {
+        g->second_armed = false;
         out->flags |= TG_F_CONSUMED;
         return;
     }
@@ -213,18 +240,23 @@ static void on_release(touch_gesture_t *g, tg_out_t *out, int64_t now)
     int dy = g->y - g->y0;
     if (abs(dx) >= TG_SWIPE_PX || abs(dy) >= TG_SWIPE_PX) {
         g->wait_tap = false;
+        g->second_armed = false;
+        g->single_done = false;
         out->flags |= TG_F_SWIPE;
         out->dx = dx;
         out->dy = dy;
         return;
     }
     out->flags |= TG_F_TAP;
-    if (g->wait_tap && now - g->tap_ms <= TG_DOUBLE_TAP_MS) {
+    if (g->second_armed) {
         g->wait_tap = false;
+        g->second_armed = false;
+        g->single_done = false;
         out->flags |= TG_F_DOUBLE;
         return;
     }
     g->wait_tap = true;
+    g->single_done = false;
     g->tap_ms = now;
     g->tap_x = g->x;
     g->tap_y = g->y;
@@ -239,17 +271,29 @@ tg_out_t tg_step(touch_gesture_t *g, bool down, int x, int y, int points, int64_
     if (!down) {
         if (g->mode != TG_MODE_NONE) {
             on_release(g, &out, now_ms);
-        } else if (g->wait_tap && now_ms - g->tap_ms > TG_DOUBLE_TAP_MS) {
+        } else if (g->wait_tap && !g->second_armed && now_ms - g->tap_ms > TG_DOUBLE_TAP_MS) {
+            bool emit = !g->single_done;
             g->wait_tap = false;
-            out.flags |= TG_F_SINGLE;
-            out.x = g->tap_x;
-            out.y = g->tap_y;
+            g->single_done = false;
+            if (emit) {
+                out.flags |= TG_F_SINGLE;
+                out.x = g->tap_x;
+                out.y = g->tap_y;
+            }
         }
         return out;
     }
     out.x = x;
     out.y = y;
     if (g->mode == TG_MODE_NONE) {
+        if (g->wait_tap && !g->second_armed && now_ms - g->tap_ms > TG_DOUBLE_TAP_MS) {
+            bool emit = !g->single_done;
+            g->wait_tap = false;
+            g->single_done = false;
+            if (emit) {
+                out.flags |= TG_F_SINGLE;
+            }
+        }
         on_press(g, &out, x, y, points, now_ms);
         return out;
     }
@@ -287,7 +331,10 @@ tg_tap_t tg_resolve_tap(const tg_tap_ctx_t *ctx)
     if (ctx->phase == 2) {
         return ctx->awaiting_answer ? TG_TAP_CANCEL_WAIT : TG_TAP_CANCEL_REPLY;
     }
-    if (ctx->phase == 0 && ctx->awaiting_answer) {
+    if (ctx->phase == 1) {
+        return TG_TAP_STOP_LISTEN;
+    }
+    if (ctx->awaiting_answer) {
         return TG_TAP_CANCEL_WAIT;
     }
     if (ctx->muted) {
@@ -298,5 +345,14 @@ tg_tap_t tg_resolve_tap(const tg_tap_ctx_t *ctx)
 
 bool tg_tap_is_instant(tg_tap_t tap)
 {
-    return tap == TG_TAP_STOP_TIMER || tap == TG_TAP_CANCEL_WAIT || tap == TG_TAP_CANCEL_REPLY;
+    return tap == TG_TAP_STOP_TIMER || tap == TG_TAP_CANCEL_WAIT || tap == TG_TAP_CANCEL_REPLY ||
+           tap == TG_TAP_STOP_LISTEN;
+}
+
+bool tg_double_tap_stops_turn(const tg_tap_ctx_t *ctx)
+{
+    if (ctx->timer_ringing) {
+        return false;
+    }
+    return ctx->phase == 1 || ctx->phase == 2 || ctx->phase == 3 || ctx->awaiting_answer;
 }

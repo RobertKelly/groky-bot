@@ -88,8 +88,8 @@ static int64_t g_down_us;
 static bool g_long;
 static bool g_cancel_press;
 /* Gestures (touch_gesture.c): volume rim, two-finger settings
- * hold, double tap DND. The single tap waits out the double-tap window
- * there. */
+ * hold, double tap DND. Idle talk waits out the double-tap window;
+ * stop and cancel act on release and keep that window open. */
 static touch_gesture_t s_tg;
 static bool s_tg_ready;
 static int s_hold_permille = -1;
@@ -431,6 +431,13 @@ static tg_tap_t resolve_tap(void)
     return tg_resolve_tap(&ctx);
 }
 
+static void stop_turn(const char *why)
+{
+    ESP_LOGI(TAG, "tap, %s", why);
+    voice_client_cancel();
+    event_bus_post(GROKY_EVT_LOCAL_DONE, 0, NULL);
+}
+
 static void handle_tap(void)
 {
     tg_tap_t act = resolve_tap();
@@ -444,21 +451,37 @@ static void handle_tap(void)
         return;
     }
     if (act == TG_TAP_CANCEL_WAIT || act == TG_TAP_CANCEL_REPLY) {
-        ESP_LOGI(TAG, "tap, cancel %s", act == TG_TAP_CANCEL_WAIT ? "the Grok Bot wait" : "the reply");
-        voice_client_cancel();
-        event_bus_post(GROKY_EVT_LOCAL_DONE, 0, NULL);
+        stop_turn(act == TG_TAP_CANCEL_WAIT ? "cancel the Grok Bot wait" : "cancel the reply");
+        return;
+    }
+    if (act == TG_TAP_STOP_LISTEN) {
+        stop_turn("end listening");
         return;
     }
     if (act == TG_TAP_MUTED) {
         /* Do Not Disturb: no listening. */
         return;
     }
-    if (s_voice_state == GROKY_STATE_LISTENING) {
-        ESP_LOGI(TAG, "tap, end listening");
-    } else {
-        ESP_LOGI(TAG, "tap, start listening");
-    }
+    ESP_LOGI(TAG, "tap, start listening");
     event_bus_post(GROKY_EVT_TALK, 0, NULL);
+}
+
+static void handle_double_tap(void)
+{
+    if (groky_alerts_double_tap(s_voice_state)) {
+        /* Dismiss a ringing or snoozed alarm. */
+        return;
+    }
+    tg_tap_ctx_t ctx = {
+        .timer_ringing = timers_ringing(),
+        .awaiting_answer = voice_client_awaiting_answer(),
+        .phase = s_voice_state <= GROKY_STATE_SPEAKING ? s_voice_state : 0,
+        .muted = s_mic_muted,
+    };
+    if (!face_ux_dnd() && tg_double_tap_stops_turn(&ctx)) {
+        stop_turn("double tap stops the turn");
+    }
+    toggle_mic("double tap");
 }
 
 static void gesture_tick(bool down, int x, int y)
@@ -511,7 +534,8 @@ static void gesture_tick(bool down, int x, int y)
         /* Remember that this press landed while speaking or thinking, but do
          * not cancel yet. A swipe to change colour or shape starts the same
          * way as a tap; only a release that is still a tap interrupts. */
-        g_cancel_press = voice_turn_on_tap((voice_phase_t)s_voice_state, true) == VOICE_ACT_CANCEL;
+        g_cancel_press = !groky_alerts_alarm_ringing() &&
+                         voice_turn_on_tap((voice_phase_t)s_voice_state, true) == VOICE_ACT_CANCEL;
     } else if (down && g_down) {
         g_x = x;
         g_y = y;
@@ -557,7 +581,14 @@ static void gesture_tick(bool down, int x, int y)
             g_cancel_press = false;
             return;
         }
-        if (tap && (out.flags & TG_F_DOUBLE) == 0) {
+        if ((out.flags & TG_F_DOUBLE) != 0) {
+            g_cancel_press = false;
+            handle_double_tap();
+            return;
+        }
+        if (tap && groky_alerts_alarm_ringing()) {
+            g_cancel_press = false;
+        } else if (tap) {
             tg_tap_t act = resolve_tap();
             if (act == TG_TAP_STOP_TIMER) {
                 tg_cancel_wait(&s_tg);
@@ -566,32 +597,23 @@ static void gesture_tick(bool down, int x, int y)
                 return;
             }
             if (tg_tap_is_instant(act)) {
-                /* A pending Grok Bot answer or a reply stops on release,
-                 * without waiting out the double-tap window. */
                 g_cancel_press = true;
             }
         }
         if (g_cancel_press && !g_long) {
-            /* Single tap while speaking, thinking or waiting: stop playback
-             * and cancel the response. Nothing is written on the face. */
             g_cancel_press = false;
-            tg_cancel_wait(&s_tg);
-            ESP_LOGI(TAG, "tap, cancel");
-            voice_client_cancel();
-            event_bus_post(GROKY_EVT_LOCAL_DONE, 0, NULL);
+            tg_consume_single(&s_tg);
+            tg_tap_t act = resolve_tap();
+            if (act == TG_TAP_STOP_LISTEN) {
+                stop_turn("end listening");
+            } else if (act == TG_TAP_CANCEL_WAIT) {
+                stop_turn("cancel the Grok Bot wait");
+            } else {
+                stop_turn("cancel");
+            }
             return;
         }
         g_cancel_press = false;
-        if ((out.flags & TG_F_DOUBLE) != 0) {
-            /* Double tap: mic mute / Do Not Disturb (sleepy, dimmer,
-             * soft falling earcon on, rising earcon off). */
-            if (groky_alerts_double_tap(s_voice_state)) {
-                /* Dismiss a ringing or snoozed alarm. */
-                return;
-            }
-            toggle_mic("double tap");
-            return;
-        }
         /* A first tap: touch_gesture.c reports TG_F_SINGLE after 350 ms
          * when no second tap comes, and handle_tap() runs then. */
     }
