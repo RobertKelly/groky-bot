@@ -57,11 +57,11 @@ At most three models run together. Host tests still run if the binaries are abse
 
 This tree includes the trained `hey_groky` and `hey_grok_bot` pairs. The optional `hey_grok` model is not included in this build.
 
-The shipped `hey_groky` pair is the v4 model. The shipped cutoff is 0.915. Held-out streaming eval at cutoff 0.89: 98.4% recall on "grock-ee" pronunciations and 0.493 false accepts/hour overall across 6.085 negative hours.
+The shipped `hey_groky` pair is the v5 model. The shipped cutoff is 0.915. At cutoff 0.915, v5 detects 5/5 clips of the held-out real test set and 5/5 real validation clips, catches 94.2% of synthetic "Hey Groky" clips, and has 0.329 false accepts/hour across 6.1 negative hours.
 
 | Stem | Phrase | Cutoff | Window | Arena | `.tflite` SHA-256 | `.json` SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `hey_groky` | Hey Groky | 0.915 | 5 | 32000 | `42ceb554c79b32ae4daf28c474176951e487f82f7ad7c9e18d8aad4dd21d1cab` | `77fe6017ec9454829d6452f111c673f4d5bbb445709f9a54076c2c17adf526c7` |
+| `hey_groky` | Hey Groky | 0.915 | 5 | 32000 | `5ae149cff7b10638c6333c3d8db6202a375b7c79f80967b7838d3829246faedd` | `77fe6017ec9454829d6452f111c673f4d5bbb445709f9a54076c2c17adf526c7` |
 | `hey_grok_bot` | Hey Grok Bot | 0.97 | 5 | 32000 | `0cecc83ba255e1063a5894a5ffaf933bfc51a767f1ecfd33bef22ad263f58a8c` | `f798b3a71a0f87e0cc2c26c0a6867a0ea9b305032c1e3a271a6e8d59a75ac580` |
 
 ## Swap or add a model
