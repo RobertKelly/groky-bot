@@ -94,7 +94,16 @@ bool voice_turn_send_should_reconnect(int sent_bytes)
     return sent_bytes < 0;
 }
 
-voice_send_t voice_turn_send_verdict(int sent_bytes, bool ws_connected, bool loss_seen, int busy_tries)
+bool voice_turn_rx_live(int64_t now_us, int64_t last_rx_us)
+{
+    if (last_rx_us <= 0 || now_us < last_rx_us) {
+        return false;
+    }
+    return now_us - last_rx_us < (int64_t)VOICE_RX_LIVE_MS * 1000;
+}
+
+voice_send_t voice_turn_send_verdict(int sent_bytes, bool ws_connected, bool loss_seen, int busy_tries,
+                                     bool rx_live)
 {
     if (sent_bytes >= 0) {
         return VOICE_SEND_DONE;
@@ -106,9 +115,14 @@ voice_send_t voice_turn_send_verdict(int sent_bytes, bool ws_connected, bool los
         busy_tries = 0;
     }
     if (busy_tries + 1 >= VOICE_SEND_BUSY_TRIES_MAX) {
-        return VOICE_SEND_LOST;
+        return rx_live ? VOICE_SEND_BUSY : VOICE_SEND_LOST;
     }
     return VOICE_SEND_RETRY;
+}
+
+bool voice_turn_send_busy_keeps_session(voice_send_t verdict)
+{
+    return verdict == VOICE_SEND_BUSY;
 }
 
 int voice_turn_next_backoff_ms(int backoff_ms)

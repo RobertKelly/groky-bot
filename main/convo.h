@@ -30,12 +30,11 @@
 #define CONVO_ENGAGED_MS 60000
 /* Reply playback ring, PSRAM only (16 kHz mono: 30 s is 960 KB). The
  * server streams a reply 2-5x faster than real time. A smaller ring makes
- * the realtime websocket task wait for room inside its DATA handler while
- * holding the client lock, so sends behind it fail and the reply stops.
+ * the realtime DATA handler wait for room, so inbound audio stalls.
  * 30 s takes a long reply whole, so the handler does not wait. */
 #define CONVO_PLAY_RING_MS 30000
-/* Longest wait for ring room per reply chunk, on the websocket task. Far
- * under CONVO_WS_SEND_WAIT_MS, the lock wait of every realtime send. */
+/* Longest wait for ring room per reply chunk. Far under
+ * CONVO_WS_SEND_WAIT_MS, the lock wait of every realtime send. */
 #define CONVO_PLAY_WRITE_MS 400
 #define CONVO_WS_SEND_WAIT_MS 2000
 /* Longest wait for the playback ring to drain after response.done. With

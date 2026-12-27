@@ -117,6 +117,7 @@ PY_TESTS = [
     "tests/test_listen_hold.py",
     "tests/test_afe_aec.py",
     "tests/test_sdio_patch.py",
+    "tests/test_ws_lock_patch.py",
     "tests/test_bake_deps.py",
     "tests/test_storage_sounds.py",
     "tests/test_pack_wake_models.py",

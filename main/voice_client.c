@@ -106,6 +106,7 @@ static const char *TAG = "voice";
 
 #define OUT_QUEUE_LEN 8
 #define JSON_ACCUM_MAX 8192
+#define WS_TASK_PRIO 4
 #define TOKEN_MAX 480
 #define UPLINK_FRAME_BYTES 640
 /* Eight seconds of 16 kHz mono, so a wake spoken while the socket is down
@@ -117,6 +118,8 @@ static const char *TAG = "voice";
 static QueueHandle_t s_out;
 static StreamBufferHandle_t s_uplink;
 static esp_websocket_client_handle_t s_client;
+static volatile int64_t s_rx_us;
+static volatile bool s_send_busy;
 static volatile bool s_connected;
 static volatile bool s_session_ready;
 static volatile bool s_session_update_sent;
@@ -1850,10 +1853,8 @@ static void play_pcm(const uint8_t *data, int len)
             s_playing = true;
             event_bus_post(GROKY_EVT_SPEAK_START, 0, NULL);
         }
-        /* Bounded wait for ring room. This runs on the websocket task, which
-         * holds the client lock every realtime send waits on (CONVO_PLAY_WRITE_MS,
-         * convo.h); the 30 s ring takes a reply whole, so it rarely waits. The
-         * write stops early when playback is flushed. */
+        /* Bounded wait for ring room. The 30 s ring takes a reply whole, so
+         * it rarely waits. The write stops early when playback is flushed. */
         if (audio_pipeline_write(s_codec_scratch, produced, CONVO_PLAY_WRITE_MS) == ESP_ERR_TIMEOUT) {
             note_ring_full();
         }
@@ -1944,35 +1945,57 @@ static void reset_uplink_meter(void)
     s_agc_reset = false;
 }
 
+static bool inbound_rx_live(void)
+{
+    return voice_turn_rx_live(esp_timer_get_time(), s_rx_us);
+}
+
+static bool send_should_reconnect(int sent)
+{
+    return sent < 0 && !s_send_busy;
+}
+
 static int ws_send(const char *data, int len)
 {
     int busy = 0;
+    s_send_busy = false;
     while (true) {
         int sent = esp_websocket_client_send_text(s_client, data, len, pdMS_TO_TICKS(CONVO_WS_SEND_WAIT_MS));
-        voice_send_t verdict =
-            voice_turn_send_verdict(sent, esp_websocket_client_is_connected(s_client), !s_connected || s_reconnect, busy);
-        if (verdict != VOICE_SEND_RETRY) {
-            return sent;
+        voice_send_t verdict = voice_turn_send_verdict(sent, esp_websocket_client_is_connected(s_client),
+                                                       !s_connected || s_reconnect, busy, inbound_rx_live());
+        if (verdict == VOICE_SEND_RETRY) {
+            busy++;
+            ESP_LOGW(TAG, "send found the socket lock busy, socket still up, retry %d of %d", busy,
+                     VOICE_SEND_BUSY_TRIES_MAX - 1);
+            continue;
         }
-        busy++;
-        ESP_LOGW(TAG, "send found the socket lock busy, socket still up, retry %d of %d", busy,
-                 VOICE_SEND_BUSY_TRIES_MAX - 1);
+        if (voice_turn_send_busy_keeps_session(verdict)) {
+            s_send_busy = true;
+            ESP_LOGW(TAG, "send found the socket lock busy, inbound audio still arriving, keeping the session");
+        }
+        return sent;
     }
 }
 
 static int ws_send_bin(const char *data, int len)
 {
     int busy = 0;
+    s_send_busy = false;
     while (true) {
         int sent = esp_websocket_client_send_bin(s_client, data, len, pdMS_TO_TICKS(CONVO_WS_SEND_WAIT_MS));
-        voice_send_t verdict =
-            voice_turn_send_verdict(sent, esp_websocket_client_is_connected(s_client), !s_connected || s_reconnect, busy);
-        if (verdict != VOICE_SEND_RETRY) {
-            return sent;
+        voice_send_t verdict = voice_turn_send_verdict(sent, esp_websocket_client_is_connected(s_client),
+                                                       !s_connected || s_reconnect, busy, inbound_rx_live());
+        if (verdict == VOICE_SEND_RETRY) {
+            busy++;
+            ESP_LOGW(TAG, "send found the socket lock busy, socket still up, retry %d of %d", busy,
+                     VOICE_SEND_BUSY_TRIES_MAX - 1);
+            continue;
         }
-        busy++;
-        ESP_LOGW(TAG, "send found the socket lock busy, socket still up, retry %d of %d", busy,
-                 VOICE_SEND_BUSY_TRIES_MAX - 1);
+        if (voice_turn_send_busy_keeps_session(verdict)) {
+            s_send_busy = true;
+            ESP_LOGW(TAG, "send found the socket lock busy, inbound audio still arriving, keeping the session");
+        }
+        return sent;
     }
 }
 
@@ -2035,7 +2058,7 @@ static bool send_mic_frame(const uint8_t *pcm, size_t nbytes, bool count_level)
     }
     if (sent < 0) {
         ESP_LOGW(TAG, "audio send failed sent %u", (unsigned)s_uplink_sent);
-        if (voice_turn_send_should_reconnect(sent)) {
+        if (send_should_reconnect(sent)) {
             mark_reconnect("send failed");
         }
         return false;
@@ -3047,12 +3070,14 @@ static void ws_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     (void)base;
     esp_websocket_event_data_t *evt = (esp_websocket_event_data_t *)data;
     if (id == WEBSOCKET_EVENT_DATA && evt != NULL && evt->data_len > 0) {
+        s_rx_us = esp_timer_get_time();
         wifi_mgr_note_transport_ok();
     }
     if (id == WEBSOCKET_EVENT_CONNECTED) {
         ESP_LOGI(TAG, "websocket connected");
         s_connected = true;
         s_connected_us = esp_timer_get_time();
+        s_rx_us = 0;
         if (s_vt_state == VT_RUNNING) {
             ESP_LOGI(TAG, "voice test: websocket connected (TLS ok) after %lld ms",
                      (long long)((esp_timer_get_time() - s_vt_t0) / 1000));
@@ -3074,6 +3099,7 @@ static void ws_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         mark_reconnect(id == WEBSOCKET_EVENT_ERROR ? "websocket error" : "websocket closed");
         s_connected = false;
         s_connected_us = 0;
+        s_rx_us = 0;
         drop_reply_on_socket_loss(id == WEBSOCKET_EVENT_ERROR ? "websocket error" : "websocket closed");
         return;
     }
@@ -3323,9 +3349,13 @@ static void drain_outbound(void)
             int sent = ws_send(json, (int)strlen(json));
             if (sent < 0) {
                 ESP_LOGW(TAG, "text send failed");
-                if (voice_turn_send_should_reconnect(sent)) {
-                    mark_reconnect("send failed");
+                if (!send_should_reconnect(sent)) {
+                    if (xQueueSendToFront(s_out, &json, 0) == pdTRUE) {
+                        json = NULL;
+                    }
+                    break;
                 }
+                mark_reconnect("send failed");
             }
         }
         cJSON_free(json);
@@ -3913,6 +3943,7 @@ static void voice_task(void *arg)
             .headers = headers,
             .buffer_size = 4096,
             .task_stack = 8192,
+            .task_prio = WS_TASK_PRIO,
             .crt_bundle_attach = esp_crt_bundle_attach,
             .network_timeout_ms = 10000,
             .reconnect_timeout_ms = 10000,
@@ -3994,12 +4025,21 @@ static void voice_task(void *arg)
             if (!s_session_update_sent) {
                 if (session_json != NULL && s_client != NULL) {
                     int sent = ws_send(session_json, (int)strlen(session_json));
-                    if (voice_turn_send_should_reconnect(sent)) {
-                        ESP_LOGW(TAG, "session.update send failed");
-                        mark_reconnect("send failed");
+                    if (sent < 0) {
+                        if (send_should_reconnect(sent)) {
+                            ESP_LOGW(TAG, "session.update send failed");
+                            mark_reconnect("send failed");
+                            s_session_update_sent = true;
+                        }
+                    } else {
+                        s_session_update_sent = true;
                     }
+                } else {
+                    s_session_update_sent = true;
                 }
-                s_session_update_sent = true;
+                if (!s_session_update_sent) {
+                    continue;
+                }
                 /* The session-config fetch can take 15 s on its own;
                  * the ready deadline counts from the update, not the connect. */
                 s_connected_us = esp_timer_get_time();
