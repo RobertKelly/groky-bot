@@ -122,7 +122,7 @@ int main(void)
                 expect("shipped hey_groky.json parses", mww_manifest_parse(buf, n, &m));
                 expect("shipped Hey Groky label is Hey Groky", strcmp(m.wake_word, "Hey Groky") == 0);
                 expect("shipped hey_groky model file matches", strcmp(m.model_file, "hey_groky.tflite") == 0);
-                expect("shipped Hey Groky cutoff is 915 thousandths", m.probability_cutoff_milli == 915);
+                expect("shipped Hey Groky cutoff is 945 thousandths", m.probability_cutoff_milli == 945);
                 expect("shipped Hey Groky window is 5", m.sliding_window_size == 5);
                 expect("shipped Hey Groky arena is 32000", m.tensor_arena_size == 32000);
             }

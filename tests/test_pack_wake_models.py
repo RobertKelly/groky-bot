@@ -76,12 +76,12 @@ def main() -> None:
         groky = by_stem.get("hey_groky") or {}
         grok_bot = by_stem.get("hey_grok_bot") or {}
         expect("repo Hey Groky label is Hey Groky", groky.get("wake_word") == "Hey Groky")
-        expect("repo Hey Groky cutoff is 0.915", groky.get("probability_cutoff") == 0.915)
+        expect("repo Hey Groky cutoff is 0.945", groky.get("probability_cutoff") == 0.945)
         expect("repo Hey Groky tflite is 62400 bytes", groky.get("tflite_bytes") == 62400)
         expect("repo Hey Grok Bot cutoff stays 0.97", grok_bot.get("probability_cutoff") == 0.97)
         check = run_pack(["--check", "--wake-dir", str(ROOT / "assets" / "wake")])
         expect("repo --check succeeds with trained models", check.returncode == 0)
-        expect("repo --check reports Hey Groky cutoff 0.915", "hey_groky: Hey Groky cutoff 0.915" in check.stdout)
+        expect("repo --check reports Hey Groky cutoff 0.945", "hey_groky: Hey Groky cutoff 0.945" in check.stdout)
     else:
         expect("repo wake dir reports missing models until they are added", repo.returncode == 2)
         expect("missing-model status names the required files", "hey_groky" in payload["error"] and "hey_grok_bot" in payload["error"])
