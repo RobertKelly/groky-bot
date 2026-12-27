@@ -25,6 +25,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "ambient_light_esp.h"
 #include "audio_pipeline.h"
 #include "play_jitter.h"
 #include "sdkconfig.h"
@@ -469,6 +470,20 @@ static int cmd_voice(int argc, char **argv)
     return 0;
 }
 
+static int cmd_light(int argc, char **argv)
+{
+    char body[AMBIENT_LIGHT_JSON_MAX];
+    ambient_light_t light;
+    (void)argc;
+    (void)argv;
+    ambient_light_get(&light);
+    if (ambient_light_json(&light, body, sizeof(body)) < 0) {
+        return 1;
+    }
+    printf("%s\n", body);
+    return 0;
+}
+
 static int cmd_reboot(int argc, char **argv)
 {
     (void)argc;
@@ -498,6 +513,7 @@ static int cmd_help(int argc, char **argv)
     printf("keysetup token|set <token>|rotate|status\n");
     printf("timezone [<zone>|unset]\n");
     printf("status\n");
+    printf("light\n");
     printf("jitter [stall_ms] [burst_ms] [prime_ms]\n");
     printf("reboot\n");
     printf("help\n");
@@ -650,6 +666,7 @@ void usb_console_start(void)
     add_cmd("local", "local status|notes on|off|grokbot_test|voice_test", cmd_local);
     add_cmd("timezone", "timezone [America/Chicago|<POSIX TZ>|unset]", cmd_timezone);
     add_cmd("status", "state, wifi, heap, fps, timing, playback", cmd_status);
+    add_cmd("light", "ambient light in lux (optional VEML7700)", cmd_light);
     add_cmd("jitter", "jitter [stall_ms] [burst_ms] [prime_ms]", cmd_jitter);
     add_cmd("reboot", "restart", cmd_reboot);
     /* The console reads NVS. That disables the flash cache, so the stack

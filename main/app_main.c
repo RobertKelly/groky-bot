@@ -7,6 +7,7 @@
 #include "freertos/task.h"
 #include "nvs_flash.h"
 
+#include "ambient_light_esp.h"
 #include "audio_pipeline.h"
 #include "dma_budget.h"
 #include "dma_reserve.h"
@@ -49,7 +50,7 @@ void groky_log_stacks(void)
         "main", "ui", "lvgl", "face_vec", "audio", "audio_diag", "wake", "state",
         "console", "net", "httpd", "voice", "grok", "voice_warm", "local", "push",
         "tailnet", "tailnet_mon", "tailnet_keep", "ml_wg_mgr", "ml_coord", "ml_net_io",
-        "ml_derp_tx", "cpu0watch", "earcon", "ota_health", "dns", "IDLE0", "IDLE1",
+        "ml_derp_tx", "cpu0watch", "earcon", "ota_health", "dns", "light", "IDLE0", "IDLE1",
     };
     size_t i;
     for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
@@ -135,6 +136,7 @@ void app_main(void)
     audio_pipeline_start();
     groky_log_heap("after audio");
     wake_word_start();
+    ambient_light_start(); /* optional VEML7700 on the bus the display and codecs share */
     groky_mem_report("after wake");
     push_esp_start();
     /* Confirm this OTA slot once the tasks exist. A crash before this

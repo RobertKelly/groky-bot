@@ -57,6 +57,8 @@ include("${groky_wake_gen}/wake_embed.cmake")
 idf_component_register(
     SRCS
         "app_main.c"
+        "ambient_light.c"
+        "ambient_light_esp.c"
         "reset_reason.c"
         "health_json.c"
         "version_json.c"

@@ -44,6 +44,7 @@ Front to rear, the stack is the threaded front bezel ring, the TPU gasket, the r
 | 4 | Shutao 8 ohm 5 W double-cavity mini speaker | Compact enclosed speaker firing upward through the top dots; 2-pin lead to the board PH2.0 header, driven by the onboard NS4150B | Core kit build · [Amazon](https://www.amazon.com/dp/B0DL9SFH49) |
 | 5 | Poyiccot right-angle panel-mount USB-C jack | Mounts behind the 2.5 mm back wall with 2 × M3 × 8 pan-head screws at 17.0 mm spacing (2 × 3.2 mm screw holes + 12.4 × 7.0 mm center opening) | Core · [Amazon](https://www.amazon.com/dp/B086W5TSZB) |
 | Opt. | Dayton Audio ND65-4 (2.5-inch, 4 ohm) | Optional full-range aluminum-cone driver in the Rev 11 sealed ~175 ml net cup, with terminal relief bulge, 3.0 mm TPU seal (2.6 mm compressed), 2 snap fingers, and 4 × M3 self-tappers | Optional upgrade · [Dayton](https://www.daytonaudio.com/product/63/nd65-4-2-1-2-aluminum-cone-full-range-driver-4-ohm) · [Parts Express](https://www.parts-express.com/Dayton-Audio-ND65-4-2-1-2-Aluminum-Cone-Full-Range-Driver-290-204) · [Amazon](https://www.amazon.com/Dayton-Audio-ND65-4-Aluminum-Full-Range/dp/B0042GWFJW) |
+| Opt. | VEML7700 ambient light sensor breakout (3.3 V I2C) | Reads room light in lux. Four wires to the board; the Rev 11 enclosure has no mount or window for it | Optional · [Vishay datasheet](https://www.vishay.com/docs/84286/veml7700.pdf) |
 
 The Waveshare shop lists the XC family on the live `3.4c` page. The older `4c` product URL returns 404. The wiki rates the PH2.0 speaker header at 8 Ω / 2 W, so the 8 ohm kit speaker is the closer match. Check NS4150B current and heat on either driver.
 
@@ -66,6 +67,21 @@ Print files are in [enclosure/](enclosure/README.md): the six Rev 11 STLs in [en
 4. **Seat the display, TPU gasket, and threaded front ring.** Align the display USB-C edge down on the front ledge so the dual ES7210 mics face the shoulder holes, place the 1.0 mm TPU gasket on the glass edge, and hand-tighten the front bezel ring to its stop face.
 
 The display and the codecs share I2C (GPIO7/GPIO8). Audio waits until display bring-up has finished with that bus.
+
+### Optional ambient light sensor
+
+A VEML7700 breakout shares the same I2C bus. Its fixed address, `0x10`, does not clash with the touch panel or the codecs. With the board unpowered, wire:
+
+| VEML7700 | Board |
+| --- | --- |
+| VIN / VDD | 3.3 V (not 5 V, so any pull-ups on the breakout stay at 3.3 V) |
+| GND | GND |
+| SDA | GPIO7 |
+| SCL | GPIO8 |
+
+Take the connector positions from the [board schematic](#pin-map). Keep the wires short, since touch and audio setup use this bus too, and point the sensor at the room and away from the display.
+
+Groky looks for the sensor once at boot, so restart after fitting it. It then reads once a second, from 0 to about 14,800 lx; anything brighter reads as that maximum. Read it with the `light` console command or `GET /v1/light`. It does not change the display brightness. `CONFIG_GROKY_AMBIENT_LIGHT=n` leaves it out.
 
 ## Software architecture
 
@@ -216,6 +232,7 @@ USB console at 115200 on the UART port (`main/usb_console.c`):
 | `local status \| notes on\|off \| grokbot_test \| voice_test` | Local mode |
 | `timezone [<zone>\|unset]` | Saved time zone |
 | `status` | State, Wi-Fi, heap, fps, latest startup timing, playback stats |
+| `light` | Ambient light in lux, if the optional VEML7700 is fitted |
 | `jitter [stall_ms] [burst_ms] [prime_ms]` | Offline playback stall/burst test against the play ring |
 | `reboot` | Restart |
 
@@ -371,6 +388,7 @@ Groky's HTTP server listens on port 80 (`CONFIG_GROKY_HTTP_PORT`).
 | `GET`, `PUT`/`POST /v1/local` | tailnet | Status, `notes_local`, quiet hours, self tests |
 | `GET`, `POST /v1/local/notes`, `DELETE /v1/local/notes/<id>` | tailnet | Notes kept on Groky |
 | `GET`, `PUT`/`POST /v1/timezone` | tailnet | The saved time zone |
+| `GET /v1/light` | tailnet | `{"sensor":"ok","lux":123.4}`. `sensor` is `none` with no VEML7700 fitted, `starting` before the first reading, or `error` if it stops answering; `lux` is then `null` |
 | `GET /tailscale` | LAN client only | Tailnet state and, while pending, the login link |
 | `POST /provision` | `X-Groky-Pop` or form `pop` | Setup SoftAP only: `{"ssid","password"}`, saved, restart |
 
@@ -648,7 +666,7 @@ From BSP 3.0.1 and Waveshare's [ESP32-P4-WIFI6-Touch-LCD-XC schematic](https://f
 
 | Function | GPIO | Notes |
 | --- | --- | --- |
-| I2C SDA / SCL | 7 / 8 | Touch, ES8311, ES7210 |
+| I2C SDA / SCL | 7 / 8 | Touch, ES8311, ES7210, optional VEML7700 (`0x10`) |
 | I2S DOUT (ES8311 DSDIN) | 9 | Playback |
 | I2S WS / LRCK | 10 | Shared |
 | I2S DIN (ES7210 data) | 11 | Capture |

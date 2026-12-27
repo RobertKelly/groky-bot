@@ -241,6 +241,16 @@ menu "Groky"
             not depend on it; Grok Bot answers come back over it (the
             webhook callback). See docs/TAILNET.md.
 
+    config GROKY_AMBIENT_LIGHT
+        bool "Read a VEML7700 ambient light sensor if one is fitted"
+        default y
+        help
+            Looks once at boot for an optional VEML7700 at I2C address
+            0x10 on the bus the touch panel and codecs use (GPIO7 SDA,
+            GPIO8 SCL), and reads room light in lux once a second. The
+            reading is on GET /v1/light and the "light" console command.
+            With no sensor fitted nothing else happens.
+
     config GROKY_DISPLAY_ROTATE_180
         bool "Rotate the display 180 degrees"
         default n
