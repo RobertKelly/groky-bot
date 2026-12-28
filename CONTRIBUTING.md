@@ -6,14 +6,14 @@ built-in backend. Keep new changes that way.
 
 ## Reference hardware
 
-- Board: Waveshare ESP32-P4-WIFI6-Touch-LCD-4C (SKU 31522).
+- Board: Waveshare ESP32-P4-WIFI6-Touch-LCD-4C (SKU 31522). The 3.4C (SKU 31523) is the supported sibling.
 - Speaker: Shutao 8 ohm 5 W kit driver on the board PH2.0 header. A Dayton
   Audio ND65-4 in a sealed cup is an optional upgrade.
 
 The Waveshare wiki rates the PH2.0 speaker header at 8 Ω / 2 W, so the
 8 ohm kit speaker is the closer match. The 3.4-inch XC board is the other
-panel this BSP supports; select it with `CONFIG_BSP_LCD_TYPE_*` instead of
-changing source to hard-code a panel.
+panel this BSP supports. Select it with `sdkconfig.defaults.34c` instead of
+changing source to hard-code a panel. Layout scales from 720 design pixels.
 
 ## xAI and Grok Bot
 
@@ -42,6 +42,15 @@ ESP-IDF v5.5.6, target `esp32p4`. CI uses `espressif/idf:v5.5.6`.
 ```bash
 idf.py set-target esp32p4
 idf.py build
+```
+
+3.4C:
+
+```bash
+idf.py -B build-34c -D SDKCONFIG=sdkconfig.34c \
+  -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.34c" set-target esp32p4
+idf.py -B build-34c -D SDKCONFIG=sdkconfig.34c \
+  -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.34c" build
 ```
 
 `idf.py build` needs the trained microWakeWord pairs in `assets/wake/` (`hey_groky` and `hey_grok_bot`, optional `hey_grok`). Host tests do not. See [docs/WAKE_WORD.md](docs/WAKE_WORD.md).

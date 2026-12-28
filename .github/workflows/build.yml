@@ -16,7 +16,7 @@ permissions:
 jobs:
   esp32p4:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     outputs:
       wake_models: ${{ steps.wake-models.outputs.present }}
     steps:
@@ -121,36 +121,56 @@ jobs:
 
               restore_or_build_factory() {
                 local dir="$1"
+                local defaults="$2"
+                local build_dir="$3"
+                local sdkconfig="$4"
                 local khash
-                khash=$(cd "$dir/factory" && find . -type f ! -path "./build/*" ! -name sdkconfig | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)
+                khash=$(
+                  {
+                    cd "$dir/factory" && find . -type f ! -path "./build/*" ! -path "./build-34c/*" ! -name sdkconfig ! -name "sdkconfig.*" | LC_ALL=C sort | xargs sha256sum
+                    printf "%s\n" "$defaults"
+                  } | sha256sum | cut -c1-16
+                )
                 local cached="/ci-cache/factory/$khash/groky_factory.bin"
                 if [ -f "$cached" ]; then
                   echo "[$dir] factory cache hit ($khash)"
-                  mkdir -p "$dir/factory/build"
-                  cp "$cached" "$dir/factory/build/groky_factory.bin"
+                  mkdir -p "$dir/factory/$build_dir"
+                  cp "$cached" "$dir/factory/$build_dir/groky_factory.bin"
                 else
                   echo "[$dir] factory cache miss ($khash) — building"
-                  (cd "$dir/factory" && idf.py set-target esp32p4 && idf.py build)
+                  (cd "$dir/factory" && idf.py -B "$build_dir" -D "SDKCONFIG=$sdkconfig" -D "SDKCONFIG_DEFAULTS=$defaults" set-target esp32p4 && idf.py -B "$build_dir" -D "SDKCONFIG=$sdkconfig" -D "SDKCONFIG_DEFAULTS=$defaults" build)
                   mkdir -p "/ci-cache/factory/$khash"
-                  cp "$dir/factory/build/groky_factory.bin" "$cached"
+                  cp "$dir/factory/$build_dir/groky_factory.bin" "$cached"
                 fi
               }
 
+              pack_variant() {
+                local build_dir="$1"
+                local factory_bin="$2"
+                local dist_dir="$3"
+                python3 tools/check_dma_map.py "$build_dir/groky.map" "$build_dir/groky.bin"
+                python3 tools/pack_usb_image.py --build "$build_dir" --factory "$factory_bin"
+                python3 tools/check_image_sizes.py --app "$build_dir/groky.bin" --factory "$factory_bin" --model "$build_dir/srmodels/srmodels.bin"
+                mkdir -p "$dist_dir"
+                cp "$build_dir/groky-flash.bin" "$build_dir/bootloader/bootloader.bin" "$build_dir/partition_table/partition-table.bin" "$build_dir/ota_data_initial.bin" "$build_dir/groky.bin" "$build_dir/srmodels/srmodels.bin" "$factory_bin" "$build_dir/flasher_args.json" "$build_dir/flash_args" assets/storage.bin "$dist_dir/"
+                mv "$dist_dir/groky_factory.bin" "$dist_dir/factory.bin"
+              }
+
               cd /project
-              rm -rf /project/build
+              rm -rf /project/build /project/build-34c /project/factory/build /project/factory/build-34c
               GROKY_STORAGE_PACK_ONLY=1 python3 tools/build_storage.py
               idf.py set-target esp32p4
               idf.py build
-              python3 tools/check_dma_map.py build/groky.map build/groky.bin
-              restore_or_build_factory /project
+              restore_or_build_factory /project sdkconfig.defaults build sdkconfig
               python3 tools/check_hosted_mempool.py
-              python3 tools/pack_usb_image.py
-              python3 tools/check_image_sizes.py --app build/groky.bin --factory factory/build/groky_factory.bin --model build/srmodels/srmodels.bin
-              mkdir -p /project/dist/groky-esp32p4
-              cp build/groky-flash.bin                  build/bootloader/bootloader.bin                  build/partition_table/partition-table.bin                  build/ota_data_initial.bin                  build/groky.bin                  build/srmodels/srmodels.bin                  factory/build/groky_factory.bin                  build/flasher_args.json                  build/flash_args                  assets/storage.bin                  /project/dist/groky-esp32p4/
-              mv /project/dist/groky-esp32p4/groky_factory.bin /project/dist/groky-esp32p4/factory.bin
+              pack_variant build factory/build/groky_factory.bin /project/dist/groky-esp32p4
+
+              idf.py -B build-34c -D SDKCONFIG=sdkconfig.34c -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.34c" set-target esp32p4
+              idf.py -B build-34c -D SDKCONFIG=sdkconfig.34c -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.34c" build
+              restore_or_build_factory /project "sdkconfig.defaults;sdkconfig.defaults.34c" build-34c sdkconfig.34c
+              pack_variant build-34c factory/build-34c/groky_factory.bin /project/dist/groky-esp32p4-34c
               chmod -R a+rwX /project/dist /project/assets
-              rm -rf /project/build /project/factory/build /project/managed_components /project/factory/managed_components
+              rm -rf /project/build /project/build-34c /project/factory/build /project/factory/build-34c /project/managed_components /project/factory/managed_components
 
               ccache -s | head -n 12'
 
@@ -163,7 +183,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" "$CACHE"
           sudo chmod -R a+rwX "$CACHE"
           if [ -d "$CACHE/factory" ]; then
-            ls -1dt "$CACHE/factory"/* 2>/dev/null | tail -n +4 | xargs -r rm -rf
+            ls -1dt "$CACHE/factory"/* 2>/dev/null | tail -n +7 | xargs -r rm -rf
           fi
           factory=false
           components=false
@@ -225,7 +245,7 @@ jobs:
             -w /project \
             --entrypoint "" \
             espressif/idf:v5.5.6 \
-            python3 tests/test_voice_host.py dist/groky-esp32p4
+            python3 tests/test_voice_host.py dist/groky-esp32p4 dist/groky-esp32p4-34c
 
       - name: Upload firmware artifact
         if: steps.wake-models.outputs.present == 'true'
@@ -235,13 +255,21 @@ jobs:
           path: dist/groky-esp32p4/
           if-no-files-found: error
 
+      - name: Upload 3.4C firmware artifact
+        if: steps.wake-models.outputs.present == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: groky-esp32p4-34c
+          path: dist/groky-esp32p4-34c/
+          if-no-files-found: error
+
       - name: Clean up workspace outputs and bound caches
         if: always()
         run: |
           docker run --rm             -v "${{ github.workspace }}:/project"             -v "$GROKY_CI_CACHE:/ci-cache"             --entrypoint ""             espressif/idf:v5.5.6             bash -c '
-              rm -rf /project/build /project/factory/build                      /project/managed_components /project/factory/managed_components                      /project/dist /project/assets/storage.bin
+              rm -rf /project/build /project/build-34c /project/factory/build /project/factory/build-34c                      /project/managed_components /project/factory/managed_components                      /project/dist /project/assets/storage.bin
               if [ -d /ci-cache/factory ]; then
-                ls -1dt /ci-cache/factory/* 2>/dev/null | tail -n +4 | xargs -r rm -rf
+                ls -1dt /ci-cache/factory/* 2>/dev/null | tail -n +7 | xargs -r rm -rf
               fi
             ' || true
 
@@ -271,6 +299,12 @@ jobs:
           name: groky-esp32p4
           path: dist/groky-esp32p4
 
+      - name: Download 3.4C firmware artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: groky-esp32p4-34c
+          path: dist/groky-esp32p4-34c
+
       - name: Assemble release files
         run: |
           set -euo pipefail
@@ -285,12 +319,26 @@ jobs:
           cp dist/groky-esp32p4/factory.bin "$OUT/factory.bin"
           cp dist/groky-esp32p4/srmodels.bin "$OUT/srmodels.bin"
           cp dist/groky-esp32p4/storage.bin "$OUT/storage.bin"
+          cp dist/groky-esp32p4-34c/groky.bin "$OUT/groky-34c.bin"
+          cp dist/groky-esp32p4-34c/groky-flash.bin "$OUT/groky-34c-flash.bin"
+          cp dist/groky-esp32p4-34c/bootloader.bin "$OUT/bootloader-34c.bin"
+          cp dist/groky-esp32p4-34c/partition-table.bin "$OUT/partition-table-34c.bin"
+          cp dist/groky-esp32p4-34c/ota_data_initial.bin "$OUT/ota_data_initial-34c.bin"
+          cp dist/groky-esp32p4-34c/factory.bin "$OUT/factory-34c.bin"
+          cp dist/groky-esp32p4-34c/srmodels.bin "$OUT/srmodels-34c.bin"
+          cp dist/groky-esp32p4-34c/storage.bin "$OUT/storage-34c.bin"
           python3 tools/check_image_sizes.py --app "$OUT/groky.bin" --factory "$OUT/factory.bin" --model "$OUT/srmodels.bin"
+          python3 tools/check_image_sizes.py --app "$OUT/groky-34c.bin" --factory "$OUT/factory-34c.bin" --model "$OUT/srmodels-34c.bin"
           SIZE=$(stat -c %s "$OUT/groky.bin")
           SHA256=$(sha256sum "$OUT/groky.bin" | cut -d " " -f 1)
           printf '%s\n' "$SHA256" > "$OUT/groky.bin.sha256"
           FLASH_SHA=$(sha256sum "$OUT/groky-flash.bin" | cut -d " " -f 1)
           printf '%s\n' "$FLASH_SHA" > "$OUT/groky-flash.bin.sha256"
+          SIZE34=$(stat -c %s "$OUT/groky-34c.bin")
+          SHA25634=$(sha256sum "$OUT/groky-34c.bin" | cut -d " " -f 1)
+          printf '%s\n' "$SHA25634" > "$OUT/groky-34c.bin.sha256"
+          FLASH_SHA34=$(sha256sum "$OUT/groky-34c-flash.bin" | cut -d " " -f 1)
+          printf '%s\n' "$FLASH_SHA34" > "$OUT/groky-34c-flash.bin.sha256"
           printf '%s\n' \
             '--flash_mode dio --flash_freq 80m --flash_size 32MB' \
             '0x2000 bootloader.bin' \
@@ -301,15 +349,30 @@ jobs:
             '0x220000 srmodels.bin' \
             '0x1000000 storage.bin' \
             > "$OUT/flash_args"
+          printf '%s\n' \
+            '--flash_mode dio --flash_freq 80m --flash_size 32MB' \
+            '0x2000 bootloader-34c.bin' \
+            '0x8000 partition-table-34c.bin' \
+            '0xf000 ota_data_initial-34c.bin' \
+            '0x20000 factory-34c.bin' \
+            '0x520000 groky-34c.bin' \
+            '0x220000 srmodels-34c.bin' \
+            '0x1000000 storage-34c.bin' \
+            > "$OUT/flash_args-34c"
           URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/groky.bin"
           FLASH_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/groky-flash.bin"
+          URL34="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/groky-34c.bin"
+          FLASH_URL34="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/groky-34c-flash.bin"
           jq -n \
             --arg version "$GROKY_VERSION" \
             --arg git_sha "$GROKY_GIT_SHA" \
             --arg sha256 "$SHA256" \
             --argjson size "$SIZE" \
             --arg url "$URL" \
-            '{version: $version, git_sha: $git_sha, sha256: $sha256, size: $size, url: $url}' \
+            --arg sha256_34c "$SHA25634" \
+            --argjson size_34c "$SIZE34" \
+            --arg url_34c "$URL34" \
+            '{version: $version, git_sha: $git_sha, sha256: $sha256, size: $size, url: $url, board_34c: {sha256: $sha256_34c, size: $size_34c, url: $url_34c}}' \
             > "$OUT/manifest.json"
           jq -n \
             --arg chip "esp32p4" \
@@ -322,7 +385,18 @@ jobs:
             --arg flash_args "flash_args" \
             '{chip: $chip, flash_mode: $flash_mode, flash_freq: $flash_freq, flash_size: $flash_size, merged: {file: $merged, offset: "0x0", sha256: $merged_sha256, url: $merged_url}, flash_args: $flash_args, parts: [{file: "bootloader.bin", offset: "0x2000"}, {file: "partition-table.bin", offset: "0x8000"}, {file: "ota_data_initial.bin", offset: "0xf000"}, {file: "factory.bin", offset: "0x20000"}, {file: "groky.bin", offset: "0x520000"}, {file: "srmodels.bin", offset: "0x220000"}, {file: "storage.bin", offset: "0x1000000"}]}' \
             > "$OUT/flash-manifest.json"
-          cat "$OUT/manifest.json" "$OUT/flash-manifest.json" "$OUT/flash_args" "$OUT/groky.bin.sha256"
+          jq -n \
+            --arg chip "esp32p4" \
+            --arg flash_mode "dio" \
+            --arg flash_freq "80m" \
+            --arg flash_size "32MB" \
+            --arg merged "groky-34c-flash.bin" \
+            --arg merged_sha256 "$FLASH_SHA34" \
+            --arg merged_url "$FLASH_URL34" \
+            --arg flash_args "flash_args-34c" \
+            '{chip: $chip, flash_mode: $flash_mode, flash_freq: $flash_freq, flash_size: $flash_size, merged: {file: $merged, offset: "0x0", sha256: $merged_sha256, url: $merged_url}, flash_args: $flash_args, parts: [{file: "bootloader-34c.bin", offset: "0x2000"}, {file: "partition-table-34c.bin", offset: "0x8000"}, {file: "ota_data_initial-34c.bin", offset: "0xf000"}, {file: "factory-34c.bin", offset: "0x20000"}, {file: "groky-34c.bin", offset: "0x520000"}, {file: "srmodels-34c.bin", offset: "0x220000"}, {file: "storage-34c.bin", offset: "0x1000000"}]}' \
+            > "$OUT/flash-manifest-34c.json"
+          cat "$OUT/manifest.json" "$OUT/flash-manifest.json" "$OUT/flash-manifest-34c.json" "$OUT/flash_args" "$OUT/flash_args-34c" "$OUT/groky.bin.sha256" "$OUT/groky-34c.bin.sha256"
 
       - name: Publish the GitHub Release
         env:
@@ -343,6 +417,18 @@ jobs:
             "dist/release/storage.bin"
             "dist/release/flash_args"
             "dist/release/flash-manifest.json"
+            "dist/release/groky-34c.bin"
+            "dist/release/groky-34c.bin.sha256"
+            "dist/release/groky-34c-flash.bin"
+            "dist/release/groky-34c-flash.bin.sha256"
+            "dist/release/bootloader-34c.bin"
+            "dist/release/partition-table-34c.bin"
+            "dist/release/ota_data_initial-34c.bin"
+            "dist/release/factory-34c.bin"
+            "dist/release/srmodels-34c.bin"
+            "dist/release/storage-34c.bin"
+            "dist/release/flash_args-34c"
+            "dist/release/flash-manifest-34c.json"
           )
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${FILES[@]}" --clobber
@@ -352,5 +438,5 @@ jobs:
               --target "$GITHUB_SHA" \
               --title "$TAG" \
               --latest \
-              --notes "Groky firmware $TAG. Blank board: write groky-flash.bin at 0x0, or esptool write_flash @flash_args. Later updates: POST groky.bin to /ota with X-Groky-Sha256, then POST /ota/apply. See README.md."
+              --notes "Groky firmware $TAG. 4C blank board: write groky-flash.bin at 0x0, or esptool write_flash @flash_args. 3.4C blank board: write groky-34c-flash.bin at 0x0, or esptool write_flash @flash_args-34c. Later 4C updates: POST groky.bin to /ota with X-Groky-Sha256, then POST /ota/apply. Later 3.4C updates: POST groky-34c.bin. See README.md."
           fi

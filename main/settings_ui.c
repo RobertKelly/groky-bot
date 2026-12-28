@@ -150,10 +150,10 @@ static void add_switch(lv_obj_t *parent, const char *text, bool on, lv_event_cb_
     lv_obj_t *label = lv_label_create(row);
     lv_label_set_text(label, text);
     style_text(label);
-    lv_obj_align(label, LV_ALIGN_LEFT_MID, 8, 0);
+    lv_obj_align(label, LV_ALIGN_LEFT_MID, GROKY_PX(8), 0);
     lv_obj_t *sw = lv_switch_create(row);
-    lv_obj_set_size(sw, 112, SETTINGS_MIN_TARGET_PX);
-    lv_obj_align(sw, LV_ALIGN_RIGHT_MID, -8, 0);
+    lv_obj_set_size(sw, GROKY_PX(112), SETTINGS_MIN_TARGET_PX);
+    lv_obj_align(sw, LV_ALIGN_RIGHT_MID, -GROKY_PX(8), 0);
     if (on) {
         lv_obj_add_state(sw, LV_STATE_CHECKED);
     }
@@ -382,18 +382,18 @@ static void add_hour_row(const char *text, int hour, int end_bit)
     lv_obj_t *label = lv_label_create(row);
     lv_label_set_text_fmt(label, "%s  %02d:00", text, hour);
     style_text(label);
-    lv_obj_align(label, LV_ALIGN_LEFT_MID, 8, 0);
+    lv_obj_align(label, LV_ALIGN_LEFT_MID, GROKY_PX(8), 0);
     const int size = SETTINGS_MIN_TARGET_PX;
     lv_obj_t *minus = lv_button_create(row);
     lv_obj_set_size(minus, size, size);
-    lv_obj_align(minus, LV_ALIGN_RIGHT_MID, -(size + 16), 0);
+    lv_obj_align(minus, LV_ALIGN_RIGHT_MID, -(size + GROKY_PX(16)), 0);
     lv_obj_add_event_cb(minus, quiet_cb, LV_EVENT_CLICKED, (void *)(intptr_t)(end_bit | 0xFF));
     lv_obj_t *ml = lv_label_create(minus);
     lv_label_set_text(ml, LV_SYMBOL_MINUS);
     lv_obj_center(ml);
     lv_obj_t *plus = lv_button_create(row);
     lv_obj_set_size(plus, size, size);
-    lv_obj_align(plus, LV_ALIGN_RIGHT_MID, -8, 0);
+    lv_obj_align(plus, LV_ALIGN_RIGHT_MID, -GROKY_PX(8), 0);
     lv_obj_add_event_cb(plus, quiet_cb, LV_EVENT_CLICKED, (void *)(intptr_t)(end_bit | 1));
     lv_obj_t *pl = lv_label_create(plus);
     lv_label_set_text(pl, LV_SYMBOL_PLUS);
@@ -1139,7 +1139,7 @@ void settings_ui_open(void)
         lv_obj_set_scroll_dir(s_list, LV_DIR_VER);
 
         s_footer = lv_obj_create(s_root);
-        lv_obj_set_size(s_footer, settings_safe_width(foot + SETTINGS_TARGET_PX / 2, SETTINGS_TARGET_PX) - 16,
+        lv_obj_set_size(s_footer, settings_safe_width(foot + SETTINGS_TARGET_PX / 2, SETTINGS_TARGET_PX) - GROKY_PX(16),
                         SETTINGS_TARGET_PX);
         lv_obj_align(s_footer, LV_ALIGN_TOP_MID, 0, foot);
         lv_obj_set_style_bg_opa(s_footer, LV_OPA_TRANSP, 0);

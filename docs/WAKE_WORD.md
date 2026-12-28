@@ -75,7 +75,7 @@ Do not commit stand-in `.tflite` binaries. The packer checks for a TFLite flatbu
 
 ## Partition and memory budget
 
-Hardware: Waveshare ESP32-P4-WIFI6-Touch-LCD-4C, 32 MB PSRAM, 32 MB flash.
+Hardware: Waveshare ESP32-P4-WIFI6-Touch-LCD-4C or 3.4C, 32 MB PSRAM, 32 MB flash.
 
 | Resource | Budget | Wake-word use |
 | --- | --- | --- |

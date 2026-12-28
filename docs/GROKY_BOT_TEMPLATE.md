@@ -32,7 +32,7 @@ tools/groky-setup.sh \
   --wifi-password-file "$HOME/.groky/wifi-password"
 ```
 
-- [ ] Download `groky-flash.bin` from the latest `main` Release.
+- [ ] Download `groky-flash.bin` from the latest `main` Release. On a 3.4C, download `groky-34c-flash.bin` instead.
 - [ ] Write it at offset `0x0` over USB
   ([FLASHING.md](FLASHING.md)).
 
@@ -221,7 +221,7 @@ PY
 
 ### 3. Push
 
-Send `groky.bin`, never a factory USB image.
+Send `groky.bin` to a 4C, or `groky-34c.bin` to a 3.4C, never a factory USB image.
 
 ```bash
 SHA256=$(python3 -c 'import json; print(json.load(open("manifest.json"))["sha256"])')

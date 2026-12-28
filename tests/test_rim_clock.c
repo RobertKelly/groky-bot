@@ -48,20 +48,22 @@ static void test_clock(void)
     expect("9 o'clock is LVGL 180", rim_clock_lv_deg(2700) == 180);
 
     int x = 0, y = 0;
-    rim_clock_point(0, 300, &x, &y);
-    expect("12 o'clock point is straight up", x == 360 && y == 60);
-    rim_clock_point(900, 300, &x, &y);
-    expect("3 o'clock point is right", x == 660 && y == 360);
-    rim_clock_point(1800, 300, &x, &y);
-    expect("6 o'clock point is down", x == 360 && y == 660);
-    rim_clock_point(2700, 300, &x, &y);
-    expect("9 o'clock point is left", x == 60 && y == 360);
+    rim_clock_point(0, RIM_HAND_RADIUS, &x, &y);
+    expect("12 o'clock point is straight up", x == RIM_CENTER && y == RIM_CENTER - RIM_HAND_RADIUS);
+    rim_clock_point(900, RIM_HAND_RADIUS, &x, &y);
+    expect("3 o'clock point is right", x == RIM_CENTER + RIM_HAND_RADIUS && y == RIM_CENTER);
+    rim_clock_point(1800, RIM_HAND_RADIUS, &x, &y);
+    expect("6 o'clock point is down", x == RIM_CENTER && y == RIM_CENTER + RIM_HAND_RADIUS);
+    rim_clock_point(2700, RIM_HAND_RADIUS, &x, &y);
+    expect("9 o'clock point is left", x == RIM_CENTER - RIM_HAND_RADIUS && y == RIM_CENTER);
     int inside = 1;
+    int glass = GROKY_PANEL_CENTER - GROKY_PX(8);
     for (int i = 0; i < 12; i++) {
         rim_clock_point(i * 300, RIM_DOT_RADIUS, &x, &y);
-        long dx = x - 360;
-        long dy = y - 360;
-        if (dx * dx + dy * dy > 352L * 352L || x < 0 || y < 0 || x >= 720 || y >= 720) {
+        long dx = x - RIM_CENTER;
+        long dy = y - RIM_CENTER;
+        if (dx * dx + dy * dy > (long)glass * glass || x < 0 || y < 0 || x >= GROKY_PANEL_PX ||
+            y >= GROKY_PANEL_PX) {
             inside = 0;
         }
     }

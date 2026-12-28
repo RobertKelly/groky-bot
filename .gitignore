@@ -1,7 +1,10 @@
 build/
+build-34c/
 dist/
 sdkconfig
 sdkconfig.old
+sdkconfig.34c
+sdkconfig.34c.old
 sdkconfig.defaults.local
 managed_components/
 dependencies.lock.tmp

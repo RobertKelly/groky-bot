@@ -206,7 +206,7 @@ static void ui_task(void *arg)
     (void)arg;
     /* Same tear mode as Waveshare example 08. LVGL stays on core 0 so
      * the AFE fetch task can own core 1. Full-frame mode redrew the
-     * whole 720x720 panel and only flashed a frame every few seconds. */
+     * whole panel and only flashed a frame every few seconds. */
     bsp_display_cfg_t cfg = {
         .lv_adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG(),
         .rotation = ESP_LV_ADAPTER_ROTATE_0,

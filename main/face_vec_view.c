@@ -23,16 +23,17 @@
 #include "ota_view.h"
 #include "face_vec_rig.h"
 #include "face_vec_shape.h"
+#include "groky_panel.h"
 
 static const char *TAG = "face_vec";
 
 #ifdef CONFIG_GROKY_FACE_SCALE_MILLI
-#define FVV_SCALE ((float)CONFIG_GROKY_FACE_SCALE_MILLI / 1000.0f)
+#define FVV_SCALE (((float)CONFIG_GROKY_FACE_SCALE_MILLI / 1000.0f) * GROKY_FACE_PANEL_SCALE)
 #else
-#define FVV_SCALE 1.25f
+#define FVV_SCALE (1.25f * GROKY_FACE_PANEL_SCALE)
 #endif
-#define FVV_W 720
-#define FVV_H 720
+#define FVV_W GROKY_PANEL_PX
+#define FVV_H GROKY_PANEL_PX
 /* 8 rows x 722 floats (23 KB) plus 5 KB of points. Small and hot, so it
  * stays in the cache even though it lives in PSRAM; internal RAM is left
  * to TLS and audio DMA. */

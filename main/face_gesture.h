@@ -3,9 +3,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* 80 px on the 720 px panel. Long enough that a tap does not slide into a
- * swipe, short enough that a deliberate stroke still lands. */
-#define FACE_SWIPE_PX 80
+#include "groky_panel.h"
+
+/* Long enough that a tap does not slide into a swipe, short enough that a
+ * deliberate stroke still lands. Scales with the panel. */
+#define FACE_SWIPE_PX GROKY_PX(80)
 
 #define FACE_COLOR_COUNT 10
 #define FACE_SHAPE_FULLSCREEN 25

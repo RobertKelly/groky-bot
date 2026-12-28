@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import argparse
 import binascii
+import os
 import struct
 import sys
 from pathlib import Path
@@ -10,8 +12,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from check_mmap_layout import load_partitions, require_mmap_safe  # noqa: E402
 
-BUILD = ROOT / "build"
-FACTORY = ROOT / "factory" / "build" / "groky_factory.bin"
 MODEL_MARGIN = 64 * 1024
 
 
@@ -42,11 +42,17 @@ def require_fit(label: str, blob: bytes, slot_size: int, margin: int = 0) -> Non
 
 
 def main() -> None:
-    bootloader = (BUILD / "bootloader" / "bootloader.bin").read_bytes()
-    table = (BUILD / "partition_table" / "partition-table.bin").read_bytes()
-    app = (BUILD / "groky.bin").read_bytes()
-    models = (BUILD / "srmodels" / "srmodels.bin").read_bytes()
-    factory = FACTORY.read_bytes()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--build", type=Path, default=ROOT / "build")
+    parser.add_argument("--factory", type=Path, default=ROOT / "factory" / "build" / "groky_factory.bin")
+    args = parser.parse_args()
+    build = args.build if args.build.is_absolute() else ROOT / args.build
+    factory_path = args.factory if args.factory.is_absolute() else ROOT / args.factory
+    bootloader = (build / "bootloader" / "bootloader.bin").read_bytes()
+    table = (build / "partition_table" / "partition-table.bin").read_bytes()
+    app = (build / "groky.bin").read_bytes()
+    models = (build / "srmodels" / "srmodels.bin").read_bytes()
+    factory = factory_path.read_bytes()
     rows = load_partitions(ROOT / "partitions.csv")
     require_mmap_safe(rows)
     by_name = {row.name: row for row in rows}
@@ -71,18 +77,19 @@ def main() -> None:
     if storage_slot is not None and storage:
         require_fit("storage image", storage, storage_slot.size)
         place(image, storage_slot.offset, storage)
-    out = BUILD / "groky-flash.bin"
+    out = build / "groky-flash.bin"
     out.write_bytes(image)
 
-    args = BUILD / "flash_args"
-    args.write_text(
+    factory_rel = Path(os.path.relpath(factory_path, build))
+    flash_args = build / "flash_args"
+    flash_args.write_text(
         "\n".join(
             [
                 "--flash_mode dio --flash_freq 80m --flash_size 32MB",
                 "0x2000 bootloader/bootloader.bin",
                 "0x8000 partition_table/partition-table.bin",
                 f"0x{ota_slot.offset:x} ota_data_initial.bin",
-                f"0x{slot.offset:x} ../factory/build/groky_factory.bin",
+                f"0x{slot.offset:x} {factory_rel}",
                 f"0x{app_slot.offset:x} groky.bin",
                 f"0x{model_slot.offset:x} srmodels/srmodels.bin",
                 *([f"0x{storage_slot.offset:x} ../assets/storage.bin"] if storage_slot is not None and storage else []),
@@ -90,7 +97,7 @@ def main() -> None:
             ]
         )
     )
-    (BUILD / "ota_data_initial.bin").write_bytes(ota_data())
+    (build / "ota_data_initial.bin").write_bytes(ota_data())
     print(f"wrote {out} ({len(image)} bytes)")
     print(f"factory {len(factory)} app {len(app)} models {len(models)} storage {len(storage)}")
 

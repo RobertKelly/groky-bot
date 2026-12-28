@@ -31,6 +31,7 @@ CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY=y
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 
 # 4-inch 720x720 panel. The BSP default is the 3.4-inch 800x800 panel.
+# Build the 3.4C board with sdkconfig.defaults.34c after this file.
 CONFIG_BSP_LCD_TYPE_720_720_4_INCH=y
 # Return errors from BSP helpers instead of asserting, so one subsystem
 # can fail bring-up without taking down the rest.
@@ -99,7 +100,7 @@ CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
 CONFIG_MBEDTLS_CLIENT_SSL_SESSION_TICKETS=y
 CONFIG_ESP_TLS_CLIENT_SESSION_TICKETS=y
 
-# 1250 is 1.25 times the base face, centered on the 720 panel.
+# 1250 is 1.25 times the base face. The view then scales with the panel.
 CONFIG_GROKY_FACE_SCALE_MILLI=1250
 
 # Tailnet (MicroLink, docs/TAILNET.md). The login QR uses

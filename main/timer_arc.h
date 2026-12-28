@@ -2,7 +2,7 @@
 
 #include <stdbool.h>
 
-/* Whether a timer's 704 px countdown arc should be drawn.
+/* Whether a timer's countdown arc should be drawn.
  *
  * A finished timer keeps its slot (on, fired) while it rings, and its arc
  * then shows only the dark full-circle track at value 0. That LVGL arc is

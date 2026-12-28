@@ -1,10 +1,13 @@
 # Flashing Groky
 
-This is the path for a Mac that does not have ESP-IDF installed. The image
-to use is `groky-flash.bin` from a GitHub Release, or from the CI artifact
-**`groky-esp32p4`**. It is the full merged image, written at `0x0`. A Release
-also has `groky.bin`, the application for OTA. The `factory.bin` inside the
-CI artifact is only the recovery app.
+This is the path for a Mac that does not have ESP-IDF installed. The 4C
+image is `groky-flash.bin` from a GitHub Release, or from the CI artifact
+**`groky-esp32p4`**. The 3.4C image is `groky-34c-flash.bin` from the same
+Release, or from the CI artifact **`groky-esp32p4-34c`**. Each is a full
+merged image, written at `0x0`. A Release also has `groky.bin` and
+`groky-34c.bin`, the applications for OTA. The `factory.bin` inside each
+CI artifact is only the recovery app. Flash the image that matches the
+panel. The two JD9365 init tables differ.
 
 Inside that artifact:
 
@@ -68,12 +71,13 @@ can join Wi-Fi with the USB `wifi` command. See
 
 ## Which USB port
 
-The 4C has three USB connectors. The setup script accepts the **USB-C
-UART** port or the ESP32-P4 USB-Serial-JTAG port. Manual flashing below
-uses the UART port.
+The 4C and 3.4C each have three USB connectors. The setup script accepts
+the **USB-C UART** port or the ESP32-P4 USB-Serial-JTAG port. Manual
+flashing below uses the UART port.
 
-The [Waveshare wiki](https://www.waveshare.com/wiki/ESP32-P4-WIFI6-Touch-LCD-4C)
-numbers them as:
+The [Waveshare 4C wiki](https://www.waveshare.com/wiki/ESP32-P4-WIFI6-Touch-LCD-4C)
+and the [3.4C wiki](https://www.waveshare.com/wiki/ESP32-P4-WIFI6-Touch-LCD-3.4C)
+number them as:
 
 | Wiki item | Connector | Use for flashing |
 | --- | --- | --- |
@@ -153,6 +157,10 @@ python3 -m esptool --chip esp32p4 -p /dev/cu.wchusbserialXXX -b 460800 \
   0x0 build/groky-flash.bin
 ```
 
+For the 3.4C, build with `sdkconfig.defaults.34c` as in the README, pack
+with `python3 tools/pack_usb_image.py --build build-34c --factory factory/build-34c/groky_factory.bin`,
+and write `build-34c/groky-flash.bin`.
+
 `monitor` is the serial log at 115200. Quit with Ctrl-].
 
 Without ESP-IDF, a plain esptool is enough. The merged image:
@@ -205,12 +213,14 @@ build overrides NVS and skips the SoftAP.
 ## Restore the factory firmware
 
 If a flash leaves the board unable to boot, restore Waveshare's factory
-image for the **4C**. It is a merged 32 MB image for board revision
+image for that board. It is a merged 32 MB image for board revision
 **3.00–3.99**. The 3.4C image is a different file. Do not write one
 model's factory image onto the other.
 
-The image and the current file name are in
-[Waveshare's factory firmware directory](https://github.com/waveshareteam/ESP32-P4-WIFI6-Touch-LCD-XC/tree/main/firmware/ESP32-P4-WIFI6-Touch-LCD-4C).
+The 4C image and the current file name are in
+[Waveshare's 4C factory firmware directory](https://github.com/waveshareteam/ESP32-P4-WIFI6-Touch-LCD-XC/tree/main/firmware/ESP32-P4-WIFI6-Touch-LCD-4C).
+The 3.4C image is in
+[Waveshare's 3.4C factory firmware directory](https://github.com/waveshareteam/ESP32-P4-WIFI6-Touch-LCD-XC/tree/main/firmware/ESP32-P4-WIFI6-Touch-LCD-3.4C).
 Use the board's USB-C UART port. Erasing flash clears NVS, including
 Wi-Fi credentials and the keys stored with `PUT /v1/keys`.
 

@@ -12,8 +12,25 @@ if(NOT groky_mmap_rc EQUAL 0)
     message(FATAL_ERROR "mmap layout check failed:\n${groky_mmap_out}${groky_mmap_err}")
 endif()
 
+if(DEFINED SDKCONFIG AND NOT SDKCONFIG STREQUAL "")
+    set(groky_sdkconfig_path "${SDKCONFIG}")
+elseif(DEFINED ENV{SDKCONFIG} AND NOT "$ENV{SDKCONFIG}" STREQUAL "")
+    set(groky_sdkconfig_path "$ENV{SDKCONFIG}")
+else()
+    set(groky_sdkconfig_path "${CMAKE_CURRENT_LIST_DIR}/sdkconfig")
+endif()
+if(DEFINED SDKCONFIG_DEFAULTS AND NOT SDKCONFIG_DEFAULTS STREQUAL "")
+    set(groky_sdkconfig_defaults "${SDKCONFIG_DEFAULTS}")
+elseif(DEFINED ENV{SDKCONFIG_DEFAULTS} AND NOT "$ENV{SDKCONFIG_DEFAULTS}" STREQUAL "")
+    set(groky_sdkconfig_defaults "$ENV{SDKCONFIG_DEFAULTS}")
+else()
+    set(groky_sdkconfig_defaults "sdkconfig.defaults")
+endif()
 execute_process(
-    COMMAND python3 "${CMAKE_CURRENT_LIST_DIR}/tools/check_sdkconfig.py"
+    COMMAND ${CMAKE_COMMAND} -E env
+            "SDKCONFIG=${groky_sdkconfig_path}"
+            "SDKCONFIG_DEFAULTS=${groky_sdkconfig_defaults}"
+            python3 "${CMAKE_CURRENT_LIST_DIR}/tools/check_sdkconfig.py"
     RESULT_VARIABLE groky_sdkconfig_rc
     OUTPUT_VARIABLE groky_sdkconfig_out
     ERROR_VARIABLE groky_sdkconfig_err

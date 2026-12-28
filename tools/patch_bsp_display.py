@@ -7,7 +7,7 @@ The main app and the factory app each keep their own managed_components
 tree, so both copies have to be patched.
 
 Tear avoidance stays TRIPLE_PARTIAL. That is what Waveshare example 08
-uses on this 720x720 panel. Full-frame triple buffering redraws every
+uses on these round panels. Full-frame triple buffering redraws every
 pixel in the DPI buffers and, on this chip, only presents a frame every
 few seconds.
 """
