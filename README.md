@@ -44,7 +44,7 @@ Front to rear, the stack is the threaded front bezel ring, the TPU gasket, the r
 | 4 | Shutao 8 ohm 5 W double-cavity mini speaker | Compact enclosed speaker firing upward through the top dots; 2-pin lead to the board PH2.0 header, driven by the onboard NS4150B | Core kit build · [Amazon](https://www.amazon.com/dp/B0DL9SFH49) |
 | 5 | Poyiccot right-angle panel-mount USB-C jack | Mounts behind the 2.5 mm back wall with 2 × M3 × 8 pan-head screws at 17.0 mm spacing (2 × 3.2 mm screw holes + 12.4 × 7.0 mm center opening) | Core · [Amazon](https://www.amazon.com/dp/B086W5TSZB) |
 | Opt. | Dayton Audio ND65-4 (2.5-inch, 4 ohm) | Optional full-range aluminum-cone driver in the Rev 11 sealed ~175 ml net cup, with terminal relief bulge, 3.0 mm TPU seal (2.6 mm compressed), 2 snap fingers, and 4 × M3 self-tappers | Optional upgrade · [Dayton](https://www.daytonaudio.com/product/63/nd65-4-2-1-2-aluminum-cone-full-range-driver-4-ohm) · [Parts Express](https://www.parts-express.com/Dayton-Audio-ND65-4-2-1-2-Aluminum-Cone-Full-Range-Driver-290-204) · [Amazon](https://www.amazon.com/Dayton-Audio-ND65-4-Aluminum-Full-Range/dp/B0042GWFJW) |
-| Opt. | VEML7700 ambient light sensor breakout (3.3 V I2C) | Reads room light in lux. Four wires to the board; the Rev 11 enclosure has no mount or window for it | Optional · [Vishay datasheet](https://www.vishay.com/docs/84286/veml7700.pdf) |
+| Opt. | VEML7700 ambient light sensor breakout (3.3 V I2C) | Reads room light in lux. Plugs into the board's J6 I2C header with a Qwiic / STEMMA QT cable; the Rev 11 enclosure has no mount or window for it | Optional · [Adafruit](https://www.adafruit.com/product/4162) · [Vishay datasheet](https://www.vishay.com/docs/84286/veml7700.pdf) |
 
 The Waveshare shop lists the XC family on the live `3.4c` page. The older `4c` product URL returns 404. The wiki rates the PH2.0 speaker header at 8 Ω / 2 W, so the 8 ohm kit speaker is the closer match. Check NS4150B current and heat on either driver.
 
@@ -70,16 +70,31 @@ The display and the codecs share I2C (GPIO7/GPIO8). Audio waits until display br
 
 ### Optional ambient light sensor
 
-A VEML7700 breakout shares the same I2C bus. Its fixed address, `0x10`, does not clash with the touch panel or the codecs. With the board unpowered, wire:
+A VEML7700 breakout shares the same I2C bus. Its fixed address, `0x10`, does not clash with the touch panel or the codecs. Unplug the board before connecting it. Connector names and pins below are from the [board schematic](#pin-map).
 
-| VEML7700 | Board |
-| --- | --- |
-| VIN / VDD | 3.3 V (not 5 V, so any pull-ups on the breakout stay at 3.3 V) |
-| GND | GND |
-| SDA | GPIO7 |
-| SCL | GPIO8 |
+**Recommended: J6 with a Qwiic cable.** J6 is the board's SH1.0 4-pin I2C header for external devices. Its pin order matches Qwiic and STEMMA QT, so a breakout with that connector, such as the [Adafruit VEML7700](https://www.adafruit.com/product/4162), plugs straight in with no soldering.
 
-Take the connector positions from the [board schematic](#pin-map). Keep the wires short, since touch and audio setup use this bus too, and point the sensor at the room and away from the display.
+| J6 pin | Signal | VEML7700 |
+| --- | --- | --- |
+| 1 | GND | GND |
+| 2 | ESP_3V3 | VIN / VDD |
+| 3 | ESP_I2C_SDA (GPIO7) | SDA |
+| 4 | ESP_I2C_SCL (GPIO8) | SCL |
+
+Do not confuse J6 with J4, the board's other SH1.0 4-pin header. J4 is for flashing the ESP32-C6 and has different signals on its pins.
+
+**Breakouts with only header pins: J8.** The same bus is on the 40-pin header.
+
+| J8 pin | Signal | VEML7700 |
+| --- | --- | --- |
+| 39 | ESP_3V3 | VIN / VDD |
+| 37 | ESP_I2C_SDA (GPIO7) | SDA |
+| 35 | ESP_I2C_SCL (GPIO8) | SCL |
+| 36 | GND | GND |
+
+Avoid pins 38 and 40, which are 5 V. J8 is numbered from the opposite end to a Raspberry Pi header, so go by the schematic's numbers and not a Pi pinout.
+
+Keep the wires short, since touch and audio setup use this bus too, and point the sensor at the room and away from the display.
 
 Groky looks for the sensor once at boot, so restart after fitting it. It then reads once a second, from 0 to about 14,800 lx; anything brighter reads as that maximum. Read it with the `light` console command or `GET /v1/light`. It does not change the display brightness. `CONFIG_GROKY_AMBIENT_LIGHT=n` leaves it out.
 
