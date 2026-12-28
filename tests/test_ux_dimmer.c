@@ -16,8 +16,70 @@ static void expect(const char *name, int cond)
 
 #define HM(h, m) ((h) * 60 + (m))
 
+/* Run the room light for a while; returns the target at noon. */
+static int room_for(ux_dimmer_t *d, int32_t lux_x10, int ms)
+{
+    for (int t = 0; t < ms; t += 33) {
+        ux_dimmer_room(d, lux_x10, 33);
+    }
+    return ux_dimmer_target(d, 100000, 12 * 60, true, false, false);
+}
+
+static void test_room_light(void)
+{
+    int rising = 1;
+    for (int32_t lux = 1; lux < 5000; lux++) {
+        rising = rising && ux_dimmer_room_share(lux) >= ux_dimmer_room_share(lux - 1);
+    }
+    expect("a brighter room never asks for less", rising);
+    expect("a dark room is the smallest share", ux_dimmer_room_share(0) == UX_AMB_DARK);
+    expect("a well-lit room is the full level", ux_dimmer_room_share(3000) == 100 &&
+                                                    ux_dimmer_room_share(INT32_MAX) == 100);
+
+    ux_dimmer_t d;
+    ux_dimmer_init(&d, 80, true, 22, 7);
+    expect("no sensor leaves the set level alone", room_for(&d, UX_AMB_NO_LIGHT, 60000) == 80);
+    expect("a well-lit room shows the set level", room_for(&d, 5000, 10000) == 80);
+    expect("a shadow under 2 s does nothing", room_for(&d, 10, 1900) == 80);
+    expect("light coming back resets the wait", room_for(&d, 5000, 100) == 80 && room_for(&d, 10, 1900) == 80);
+    room_for(&d, 5000, 100);
+    int last = 80;
+    int smooth = 1;
+    for (int t = 0; t < 20000; t += 33) {
+        int now = room_for(&d, 10, 33);
+        smooth = smooth && now <= last && last - now <= 2;
+        last = now;
+    }
+    expect("a dark room glides down with no jumps", smooth && last == 12);
+    expect("night dimming still goes lower", ux_dimmer_target(&d, 100000, 23 * 60, true, false, false) == 5);
+    for (int t = 0; t < 10000; t += 33) {
+        int now = room_for(&d, 5000, 33);
+        smooth = smooth && now >= last && now - last <= 4;
+        last = now;
+    }
+    expect("light on glides back up to the set level", smooth && last == 80);
+
+    /* Flicker: +-10 % around 50 lx, a new value each second. */
+    int steady = room_for(&d, 500, 20000);
+    int still = 1;
+    for (int i = 0; i < 120; i++) {
+        still = still && room_for(&d, i % 2 ? 550 : 450, 1000) == steady;
+    }
+    expect("flickering light does not move the backlight", still);
+
+    expect("losing the sensor returns to the set level", room_for(&d, UX_AMB_NO_LIGHT, 15000) == 80);
+    ux_dimmer_set_level(&d, 10);
+    expect("a low level stays readable in the dark", room_for(&d, 0, 20000) == UX_DIM_MIN_PCT);
+
+    ux_dimmer_t boot;
+    ux_dimmer_init(&boot, 80, true, 22, 7);
+    ux_dimmer_room(&boot, 10, 33);
+    expect("the first reading needs no wait", boot.amb_goal == UX_AMB_DARK);
+}
+
 int main(void)
 {
+    test_room_light();
     ux_dimmer_t d;
     ux_dimmer_init(&d, 80, true, 22, 7);
     expect("level clamps to 10..100", ux_dimmer_clamp_level(0) == 10 && ux_dimmer_clamp_level(150) == 100 &&

@@ -9,6 +9,7 @@
 typedef struct {
     int volume;         /* 0..100, speaker */
     int brightness;     /* 10..100, backlight */
+    bool auto_bright;   /* follow the room light, if a sensor is fitted */
     bool auto_dim;      /* quiet hours / idle frame night dim */
     int quiet_start_h;  /* 0..23 */
     int quiet_end_h;    /* 0..23 */
@@ -25,6 +26,7 @@ bool ux_prefs_have_volume(void);
 
 void ux_prefs_set_volume(int volume);
 void ux_prefs_set_brightness(int pct);
+void ux_prefs_set_auto_bright(bool on);
 void ux_prefs_set_auto_dim(bool on);
 void ux_prefs_set_quiet_hours(int start_h, int end_h);
 void ux_prefs_set_clock_mode(bool on);

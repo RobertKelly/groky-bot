@@ -26,7 +26,7 @@ typedef enum {
 
 typedef struct {
     ambient_light_state_t state;
-    uint32_t lux_x10; /* tenths of a lux, valid only in AMBIENT_LIGHT_OK */
+    uint32_t lux_x10; /* tenths of a lux at the sensor, valid only in AMBIENT_LIGHT_OK */
 } ambient_light_t;
 
 /* ALS_CONF for a range: powered on, 100 ms, interrupt off. */

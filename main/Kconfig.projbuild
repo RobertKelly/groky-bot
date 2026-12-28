@@ -249,7 +249,18 @@ menu "Groky"
             0x10 on the bus the touch panel and codecs use (GPIO7 SDA,
             GPIO8 SCL), and reads room light in lux once a second. The
             reading is on GET /v1/light and the "light" console command.
-            With no sensor fitted nothing else happens.
+            The backlight follows it when "Match room light" is on in
+            Settings. With no sensor fitted nothing else happens.
+
+    config GROKY_AMBIENT_LIGHT_WINDOW_X10
+        int "Room light over sensor reading, in tenths"
+        range 10 500
+        default 85
+        help
+            How much brighter the room is than what the sensor reads,
+            times ten. Only automatic brightness uses it. 85 (8.5 times)
+            is worked out from the sensor dot in the Rev 11 shell. Use 10
+            for a sensor in the open.
 
     config GROKY_DISPLAY_ROTATE_180
         bool "Rotate the display 180 degrees"

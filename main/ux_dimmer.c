@@ -31,6 +31,10 @@ void ux_dimmer_init(ux_dimmer_t *d, int level_pct, bool auto_dim, int quiet_star
     d->wake_until_ms = 0;
     d->out_x100 = d->level_pct * 100;
     d->started = false;
+    d->amb_goal = UX_AMB_FULL;
+    d->amb_x1000 = UX_AMB_FULL * 1000;
+    d->amb_moved_ms = 0;
+    d->amb_started = false;
 }
 
 void ux_dimmer_set_level(ux_dimmer_t *d, int pct)
@@ -75,7 +79,10 @@ bool ux_dimmer_night(const ux_dimmer_t *d, int64_t now_ms, int minute_of_day, bo
 int ux_dimmer_target(const ux_dimmer_t *d, int64_t now_ms, int minute_of_day, bool time_valid,
                      bool show_night, bool dnd)
 {
-    int pct = d->level_pct;
+    int pct = (int)(((int64_t)d->level_pct * d->amb_x1000 + 50000) / 100000);
+    if (pct < UX_DIM_MIN_PCT) {
+        pct = UX_DIM_MIN_PCT;
+    }
     if (ux_dimmer_night(d, now_ms, minute_of_day, time_valid, show_night) && pct > UX_DIM_NIGHT_PCT) {
         pct = UX_DIM_NIGHT_PCT;
     }
@@ -86,6 +93,66 @@ int ux_dimmer_target(const ux_dimmer_t *d, int64_t now_ms, int minute_of_day, bo
         pct = UX_DIM_FLOOR_PCT;
     }
     return pct;
+}
+
+/* Eyes judge light by ratio, so the points are about evenly spaced on a
+ * log scale: 1 lx is a dark room, 300 lx a well-lit one. */
+int ux_dimmer_room_share(int32_t room_lux_x10)
+{
+    static const struct {
+        int32_t lux_x10;
+        int share;
+    } CURVE[] = {
+        {10, UX_AMB_DARK}, {30, 31}, {100, 49}, {300, 66}, {1000, 84}, {3000, UX_AMB_FULL},
+    };
+    const int last = (int)(sizeof(CURVE) / sizeof(CURVE[0])) - 1;
+    if (room_lux_x10 <= CURVE[0].lux_x10) {
+        return CURVE[0].share;
+    }
+    for (int i = 1; i <= last; i++) {
+        if (room_lux_x10 <= CURVE[i].lux_x10) {
+            int32_t span = CURVE[i].lux_x10 - CURVE[i - 1].lux_x10;
+            int32_t into = room_lux_x10 - CURVE[i - 1].lux_x10;
+            return CURVE[i - 1].share + (int)((into * (CURVE[i].share - CURVE[i - 1].share) + span / 2) / span);
+        }
+    }
+    return CURVE[last].share;
+}
+
+void ux_dimmer_room(ux_dimmer_t *d, int32_t room_lux_x10, int dt_ms)
+{
+    bool lit = room_lux_x10 >= 0;
+    int want = lit ? ux_dimmer_room_share(room_lux_x10) : UX_AMB_FULL;
+    if (dt_ms < 0) {
+        dt_ms = 0;
+    }
+    if (dt_ms > 1000) {
+        dt_ms = 1000;
+    }
+    int off = want > d->amb_goal ? want - d->amb_goal : d->amb_goal - want;
+    /* Both ends are always reachable, however small the last step. */
+    bool end = want != d->amb_goal && (want == UX_AMB_FULL || want == UX_AMB_DARK);
+    if (off < UX_AMB_DEADBAND && !end) {
+        d->amb_moved_ms = 0;
+    } else {
+        d->amb_moved_ms += dt_ms;
+        if (d->amb_moved_ms >= UX_AMB_HOLD_MS || (lit && !d->amb_started)) {
+            d->amb_goal = want;
+            d->amb_moved_ms = 0;
+        }
+    }
+    if (lit) {
+        d->amb_started = true;
+    }
+    int goal = d->amb_goal * 1000;
+    int diff = goal - d->amb_x1000;
+    int tau = diff > 0 ? UX_AMB_UP_TAU_MS : UX_AMB_DOWN_TAU_MS;
+    int step = (int)((int64_t)diff * dt_ms / (tau + dt_ms));
+    if (diff > -200 && diff < 200) {
+        d->amb_x1000 = goal;
+    } else {
+        d->amb_x1000 += step;
+    }
 }
 
 int ux_dimmer_step(ux_dimmer_t *d, int target_pct, int dt_ms)
