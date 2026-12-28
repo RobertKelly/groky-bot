@@ -116,6 +116,29 @@ D_DETENT_Y = -6.0
 D_ACTIVE_R = 24.0
 D_COLLAR_TRIM_Y = 38.0
 
+# Optional VEML7700 light sensor, Adafruit 4162 (STEMMA QT revision). The
+# sensor looks out of one dot that is part of the speaker dot pattern; the
+# matching decoy dots are blind. Board positions are from Adafruit's
+# published board file: x along the 25.4 mm edge, y along the 17.78 mm edge,
+# origin at a corner, heights up from the component face.
+ALS_L, ALS_W, ALS_T = 25.4, 17.78, 1.6
+ALS_SENSOR = (12.7, 13.716)
+ALS_SENSOR_BODY = (6.8, 3.0, 2.35)
+ALS_HOLES = ((2.54, 2.54), (22.86, 2.54), (2.54, 15.24), (22.86, 15.24))
+ALS_PIN_HOLES = (0, 3)
+ALS_JST_Y = (5.7, 12.1)
+ALS_JST_LEN = 4.9
+ALS_JST_H = 2.95
+ALS_FACE_GAP = 3.7
+ALS_POST_R = 1.8
+ALS_PIN_R = 1.1
+ALS_PIN_OUT = 1.4
+ALS_RELIEF_CLR = 0.35
+ALS_FLARE_R = 2.2
+ALS_DECOY_DEPTH = 1.6
+ALS_XZ = {'kit': (5.55, KIT_ZC), 'dayton': (-25.8, D_ZC)}
+ALS_DECOY_XZ = {'kit': ((0.0, KIT_ZC), (-5.55, KIT_ZC)), 'dayton': ((25.8, D_ZC),)}
+
 _CACHE = {}
 
 def cyl_y(r, y0, y1, r1=None, seg=96):
@@ -198,6 +221,97 @@ def kit_dot_points():
 
 def dot_tool(points):
     return union([cyl_y(DOT_D / 2, DOT_Y_START, DOT_Y_END, seg=DOT_SEG).translate((x, 0, z)) for x, z in points])
+
+def dome_frame(x, z):
+    """Point on the outer dome above (x, z) and its outward normal."""
+    c = 70.0 if z >= 0 else 80.0
+    y = 70.0 * math.sqrt(1.0 - (x / 70.0) ** 2 - (z / c) ** 2)
+    n = np.array([x / 70.0 ** 2, y / 70.0 ** 2, z / c ** 2])
+    return np.array([x, y, z]), n / np.linalg.norm(n)
+
+def als_place(m, variant):
+    """Board coordinates (component face at height 0) to the body frame."""
+    p, n = dome_frame(*ALS_XZ[variant])
+    u = np.array([0.0, 0.0, 1.0])
+    u = u - n * float(u @ n)
+    u = u / np.linalg.norm(u)
+    v = np.cross(n, u)
+    o = p - n * (oe.WALL + ALS_FACE_GAP) - u * ALS_SENSOR[0] - v * ALS_SENSOR[1]
+    return m.transform([[float(u[i]), float(v[i]), float(n[i]), float(o[i])] for i in range(3)])
+
+def als_mount(variant):
+    """Four posts that hold the board off the dome, two of them with pins."""
+    parts = []
+    for i, (hx, hy) in enumerate(ALS_HOLES):
+        tip = cyl(ALS_POST_R, 0.0, 0.4, seg=32).translate((hx, hy, 0))
+        root = cyl(ALS_POST_R, 5.0, 5.4, seg=32).translate((hx, hy, 0))
+        parts.append(hull([tip, root, root.translate((-5.0, 0, 0))]))
+        if i in ALS_PIN_HOLES:
+            parts.append(cyl(ALS_PIN_R, -ALS_T - ALS_PIN_OUT, 0.1, seg=32).translate((hx, hy, 0)))
+    return als_place(union(parts), variant) ^ base_parts()[0]
+
+def als_cuts(variant):
+    sx, sy = ALS_SENSOR
+    top = ALS_FACE_GAP + oe.WALL
+    bore = cyl(DOT_D / 2, ALS_SENSOR_BODY[2], top + 4.0, seg=48)
+    flare = cyl(ALS_FLARE_R, ALS_FACE_GAP - 1.0, ALS_FACE_GAP + 0.2, seg=48) + cyl(
+        ALS_FLARE_R, ALS_FACE_GAP + 0.19, ALS_FACE_GAP + 1.5, r1=DOT_D / 2, seg=48)
+    cuts = [(bore + flare).translate((sx, sy, 0))]
+    c = ALS_RELIEF_CLR
+    for x0, x1 in ((-1.5, ALS_JST_LEN + c), (ALS_L - ALS_JST_LEN - c, ALS_L + 1.5)):
+        cuts.append(box(x0, ALS_JST_Y[0] - c, 1.0, x1, ALS_JST_Y[1] + c, ALS_JST_H + c))
+    out = [als_place(union(cuts), variant)]
+    for x, z in ALS_DECOY_XZ[variant]:
+        p, n = dome_frame(x, z)
+        out.append(cyl(DOT_D / 2, -ALS_DECOY_DEPTH, 4.0, seg=DOT_SEG).transform(
+            trimesh.geometry.align_vectors([0, 0, 1], n)[:3, :3] @ np.eye(3, 4)).translate(tuple(float(q) for q in p)))
+    return out
+
+def als_proxy(variant):
+    """The bare board with its sensor, both connectors and one plug."""
+    pcb = box(0, 0, -ALS_T, ALS_L, ALS_W, 0)
+    pcb = pcb - union([cyl(1.25, -ALS_T - 1, 1, seg=32).translate((x, y, 0)) for x, y in ALS_HOLES])
+    sx, sy = ALS_SENSOR
+    bx, by, bz = ALS_SENSOR_BODY
+    parts = [pcb, box(sx - bx / 2, sy - by / 2, -0.01, sx + bx / 2, sy + by / 2, bz),
+             box(5.5, 4.4, -0.01, 19.9, 12.2, 1.3), box(3.1, 11.75, -0.01, 4.05, 13.4, 0.8)]
+    for x0, x1 in ((-1.0, ALS_JST_LEN), (ALS_L - ALS_JST_LEN, ALS_L + 1.0)):
+        parts.append(box(x0, ALS_JST_Y[0], -0.01, x1, ALS_JST_Y[1], ALS_JST_H))
+    return als_place(union(parts), variant)
+
+def als_report(A, P):
+    out = {}
+    pod = A['dayton_cup'] + dayton_seal(D_SEAL_T_COMP, D_Y_SEAT) + dayton_pose()
+    for variant in ('dayton', 'kit'):
+        body, board = A['body_' + variant], als_proxy(variant)
+        p, n = dome_frame(*ALS_XZ[variant])
+        d = ALS_FACE_GAP + oe.WALL - ALS_SENSOR_BODY[2]
+        sight = als_place(cyl(0.3, ALS_SENSOR_BODY[2] + 0.02, ALS_FACE_GAP + oe.WALL + 2.0, seg=32).translate(
+            (ALS_SENSOR[0], ALS_SENSOR[1], 0)), variant)
+        mover = pod if variant == 'dayton' else kit_pose()
+        wall = None
+        for x in (0.0, ALS_JST_LEN, ALS_L - ALS_JST_LEN, ALS_L):
+            for y in ALS_JST_Y:
+                probe = als_place(cyl(0.05, -1.0, 15.0, seg=8).translate((x, y, 0)), variant) ^ body
+                t = float(probe.volume()) / (0.5 * 8 * 0.05 ** 2 * math.sin(math.pi / 4))
+                wall = t if wall is None else min(wall, t)
+        out[variant] = {
+            'dot_centre_xyz_mm': [round(float(c), 2) for c in p],
+            'sensor_axis_to_world_up_deg': round(math.degrees(math.acos(float(n @ UP))), 1),
+            'sensor_axis_to_display_axis_deg': round(math.degrees(math.acos(float(n[2]))), 1),
+            'sensor_face_to_outer_surface_mm': round(d, 2),
+            'fraction_of_open_reading': round(1.0 / (1.0 + (d / (DOT_D / 2)) ** 2), 3),
+            'open_path_x_body_mm3': round(overlap(sight, body), 6),
+            'board_x_body_mm3': round(overlap(board, body), 6),
+            'board_to_body_gap_mm': round(board.min_gap(body, 10.0), 3),
+            'board_x_display_mm3': round(overlap(board, P['display_proxy']), 6),
+            'board_to_display_gap_mm': round(board.min_gap(P['display_proxy'], 60.0), 2),
+            'board_to_speaker_gap_mm': round(board.min_gap(mover, 60.0), 2),
+            'board_x_speaker_while_sliding_in_mm3': round(max(
+                overlap(mover.translate((0, 0, float(dz))), board + als_mount(variant)) for dz in np.arange(60.0, -0.01, -2.0)), 6),
+            'thinnest_wall_over_connectors_mm': round(wall, 2),
+        }
+    return out
 
 def kit_geometry():
     yf, zc = KIT_YF, KIT_ZC
@@ -334,13 +448,13 @@ def build_body(variant):
         shelf, rails, stop = dayton_rail_solids()
         feats = (shelf + rails + stop) ^ outer
         dots = dot_tool(dayton_dot_points())
-    body = shell + feats
+    body = shell + feats + als_mount(variant)
     if variant == 'dayton':
         body = body - box(-WALL_RELIEF_X, WALL_RELIEF_Y[0], WALL_RELIEF_Z[0], WALL_RELIEF_X, WALL_RELIEF_Y[1], WALL_RELIEF_Z[1])
     _CACHE['precut_' + variant] = body
     _CACHE['dots_' + variant] = dots
     opening, holes = r8.usb_cuts()
-    cuts = mic_cuts() + [opening] + holes + [r8.usb_seat_cut(), dots]
+    cuts = mic_cuts() + [opening] + holes + [r8.usb_seat_cut(), dots] + als_cuts(variant)
     body = oe.foot(body - union(cuts))
     bump = M.sphere(0.6, 32).translate((r7.DETENT_R, 0, r7.BODY_FACE_Z + r5.DETENT_H - 0.6)) - slab(r7.BODY_FACE_Z - 5, r7.BODY_FACE_Z)
     body = body + (bump + cyl(0.6, r7.BODY_FACE_Z - 0.3, r7.BODY_FACE_Z + 0.001, seg=24).translate((r7.DETENT_R, 0, 0)))
@@ -933,6 +1047,7 @@ def run_report():
     report['hardware_proxy_pairs_mm3'] = proxy_pairs(P)
     report['speakers'] = speaker_report(A, P)
     report['mics'] = mic_report(A['front_ring'], r5.make_gasket(r5.GASKET_GAP - 0.002), P['display_proxy'])
+    report['light_sensor'] = als_report(A, P)
     report['usb_c'] = usb_report(A)
     report['retention'] = retention_report(A)
     report['insertion_sweeps'] = insertion_sweeps(A)
