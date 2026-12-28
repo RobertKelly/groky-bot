@@ -1,6 +1,6 @@
 # Groky enclosure (Rev 11)
 
-Rev 11 is a 140 mm smooth rounded dome with a 12° upward tilt and a flat base foot. The speaker fires upward through the top dot crown, each shoulder has 4 mic holes, and the smooth rear wall has only the 3-hole USB-C panel mount.
+Rev 11 is a 140 mm smooth rounded dome with a 12° upward tilt and a flat base foot. The speaker fires upward through the top dot crown, each shoulder has 4 mic holes, and the smooth rear wall has only the 3-hole USB-C panel mount. Both bodies have posts and one extra speaker dot for an optional [VEML7700 light sensor](../README.md#optional-ambient-light-sensor).
 
 ## Files
 

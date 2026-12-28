@@ -4,6 +4,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 
+#include "ambient_light_esp.h"
 #include "audio_pipeline.h"
 #include "groky.h"
 #include "earcon.h"
@@ -177,6 +178,21 @@ void face_ux_pre_state(int state)
     }
 }
 
+/* Light in the room, or UX_AMB_NO_LIGHT to leave the backlight alone. The
+ * shell's sensor dot only lets a known share of the light through. */
+static int32_t room_lux_x10(void)
+{
+    ambient_light_t light;
+    if (!ux_prefs()->auto_bright) {
+        return UX_AMB_NO_LIGHT;
+    }
+    ambient_light_get(&light);
+    if (light.state != AMBIENT_LIGHT_OK) {
+        return UX_AMB_NO_LIGHT;
+    }
+    return (int32_t)((int64_t)light.lux_x10 * CONFIG_GROKY_AMBIENT_LIGHT_WINDOW_X10 / 10);
+}
+
 static void tick_backlight(const face_ux_ctx_t *ctx, int64_t now, int minute)
 {
     int dt = (int)(now - s_last_ms);
@@ -185,6 +201,7 @@ static void tick_backlight(const face_ux_ctx_t *ctx, int64_t now, int minute)
         /* Menus stay readable while they are open. */
         ux_dimmer_touch(&s_dim, now);
     }
+    ux_dimmer_room(&s_dim, room_lux_x10(), dt);
     int target = ux_dimmer_target(&s_dim, now, minute, ctx->clock_valid, ctx->show_night, ux_prefs()->dnd);
     int pct = ux_dimmer_step(&s_dim, target, dt);
     if (pct != s_bright_set) {

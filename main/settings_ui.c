@@ -27,6 +27,7 @@
 #include "ota_update.h"
 #include "ota_view.h"
 #include "settings_model.h"
+#include "ambient_light_esp.h"
 #include "ux_dimmer.h"
 #include "ux_prefs.h"
 #include "ux_status.h"
@@ -339,6 +340,11 @@ static void bright_release_cb(lv_event_t *e)
     face_ux_set_brightness(v, true);
 }
 
+static void autobright_cb(lv_event_t *e)
+{
+    ux_prefs_set_auto_bright(lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED));
+}
+
 static void autodim_cb(lv_event_t *e)
 {
     bool on = lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED);
@@ -403,7 +409,12 @@ static void add_hour_row(const char *text, int hour, int end_bit)
 static void show_display(void)
 {
     const ux_prefs_t *p = ux_prefs();
+    ambient_light_t light;
+    ambient_light_get(&light);
     add_slider(s_list, "Brightness", UX_DIM_MIN_PCT, 100, p->brightness, bright_change_cb, bright_release_cb);
+    if (light.state == AMBIENT_LIGHT_OK || light.state == AMBIENT_LIGHT_ERROR) {
+        add_switch(s_list, "Match room light", p->auto_bright, autobright_cb);
+    }
     add_switch(s_list, "Auto-Dim at night", p->auto_dim, autodim_cb);
     add_hour_row("Quiet from", p->quiet_start_h, 0);
     add_hour_row("Quiet until", p->quiet_end_h, 0x100);

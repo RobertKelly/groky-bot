@@ -19,6 +19,7 @@ C_TESTS = [
      ["-Wextra", "-I", "components/microlink/include"]),
     (["tests/test_health_json.c", "main/health_json.c"], []),
     (["tests/test_version_json.c", "main/version_json.c"], []),
+    (["tests/test_ambient_light.c", "main/ambient_light.c"], ["-Wextra"]),
     (["tests/test_face_theme.c", "main/face_theme.c"], []),
     (["tests/test_face_ready.c", "main/face_ready.c", "main/face_theme.c"], []),
     (["tests/test_uplink_gain.c", "main/uplink_gain.c"], ["-lm"]),

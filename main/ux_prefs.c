@@ -12,6 +12,7 @@ static const char *TAG = "ux_prefs";
 static ux_prefs_t s_prefs = {
     .volume = 60,
     .brightness = 80,
+    .auto_bright = true,
     .auto_dim = false,
     .quiet_start_h = 22,
     .quiet_end_h = 7,
@@ -53,6 +54,7 @@ void ux_prefs_load(void)
             s_have_volume = true;
         }
         load_u8(h, "bright", &s_prefs.brightness, UX_DIM_MIN_PCT, UX_DIM_MAX_PCT);
+        load_bool(h, "autobri", &s_prefs.auto_bright);
         load_bool(h, "autodim", &s_prefs.auto_dim);
         load_u8(h, "q_start", &s_prefs.quiet_start_h, 0, 23);
         load_u8(h, "q_end", &s_prefs.quiet_end_h, 0, 23);
@@ -64,8 +66,8 @@ void ux_prefs_load(void)
          * always the vector face. */
         nvs_close(h);
     }
-    ESP_LOGI(TAG, "volume %d%s bright %d autodim %d quiet %02d-%02d clock %d rmotion %d dnd %d earcon %d",
-             s_prefs.volume, s_have_volume ? "" : " (default)", s_prefs.brightness, s_prefs.auto_dim,
+    ESP_LOGI(TAG, "volume %d%s bright %d auto %d autodim %d quiet %02d-%02d clock %d rmotion %d dnd %d earcon %d",
+             s_prefs.volume, s_have_volume ? "" : " (default)", s_prefs.brightness, s_prefs.auto_bright, s_prefs.auto_dim,
              s_prefs.quiet_start_h, s_prefs.quiet_end_h, s_prefs.clock_mode, s_prefs.reduced_motion,
              s_prefs.dnd, s_prefs.earcon_level);
 }
@@ -108,6 +110,12 @@ void ux_prefs_set_brightness(int pct)
 {
     s_prefs.brightness = ux_dimmer_clamp_level(pct);
     save_u8("bright", s_prefs.brightness);
+}
+
+void ux_prefs_set_auto_bright(bool on)
+{
+    s_prefs.auto_bright = on;
+    save_u8("autobri", on ? 1 : 0);
 }
 
 void ux_prefs_set_auto_dim(bool on)

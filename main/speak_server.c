@@ -20,6 +20,7 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
+#include "ambient_light_esp.h"
 #include "audio_pipeline.h"
 #include "groky.h"
 #include "dma_budget.h"
@@ -1503,6 +1504,31 @@ static esp_err_t timezone_put(httpd_req_t *req)
     return timezone_reply(req);
 }
 
+/* ---- /v1/light: the optional VEML7700 -----------------------------------
+ * Same guard as /v1/timezone. Room light hints at whether someone is
+ * home, so it is not on the open /health. */
+
+static esp_err_t light_get(httpd_req_t *req)
+{
+    key_setup_auth_t auth;
+    char got[KEY_SETUP_TOKEN_MAX + 8];
+    char want[KEY_SETUP_TOKEN_MAX + 1];
+    int st = keys_auth(req, &auth, got, sizeof(got), want, sizeof(want));
+    key_setup_wipe(got, sizeof(got));
+    key_setup_wipe(want, sizeof(want));
+    if (st != 0) {
+        return ESP_OK;
+    }
+    char body[AMBIENT_LIGHT_JSON_MAX];
+    ambient_light_t light;
+    ambient_light_get(&light);
+    if (ambient_light_json(&light, body, sizeof(body)) < 0) {
+        return send_json(req, "500 Internal Server Error", "{\"error\":\"status\"}");
+    }
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return send_json(req, "200 OK", body);
+}
+
 void speak_server_start(void)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
@@ -1680,6 +1706,12 @@ void speak_server_start(void)
     httpd_register_uri_handler(server, &timezone_read);
     httpd_register_uri_handler(server, &timezone_write);
     httpd_register_uri_handler(server, &timezone_write_post);
+    const httpd_uri_t light_read = {
+        .uri = "/v1/light",
+        .method = HTTP_GET,
+        .handler = light_get,
+    };
+    httpd_register_uri_handler(server, &light_read);
     ESP_LOGI(TAG, "listening on :%d (POST /speak, POST /ota, GET /version)", CONFIG_GROKY_HTTP_PORT);
     ota_health_note_http(true);
     unsigned dma_largest = (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);

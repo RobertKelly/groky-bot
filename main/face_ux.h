@@ -24,7 +24,7 @@ typedef struct {
 } face_ux_ctx_t;
 
 void face_ux_tick(const face_ux_ctx_t *ctx);
-/* Any touch: bring the backlight to the set level for 30 s. */
+/* Any touch: end night dimming for 30 s. */
 void face_ux_touch(void);
 
 bool face_ux_dnd(void);
