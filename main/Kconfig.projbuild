@@ -121,7 +121,7 @@ menu "Groky"
 
     config GROKY_FOLLOWUP_WINDOW_MS
         int "Follow-up window in ms"
-        default 15000
+        default 8000
         depends on GROKY_CONVERSATION_MODE
 
     config GROKY_AUDIO_DIAG

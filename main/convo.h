@@ -18,7 +18,7 @@
  */
 
 /* Follow-up window after a reply has finished playing. */
-#define CONVO_FOLLOWUP_MS 15000
+#define CONVO_FOLLOWUP_MS 8000
 /* Hard cap on one listen window, from the moment it opened. Only speech
  * server_vad confirmed (input_audio_buffer.speech_started) moves the
  * deadline at all; the AFE VAD alone flickers to speech on faint room

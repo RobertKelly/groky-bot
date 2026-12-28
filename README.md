@@ -302,7 +302,7 @@ A tool that cannot run (no keys, no tailnet, clock not set) gets a short spoken 
 
 **Offline commands** (MultiNet7, handled on Groky): "stop", "stop talking", "volume up", "volume down", "mute", "unmute", "cancel the timer", "go to sleep", and "set a timer for one minute" up to "ten minutes". "Stop" only counts while Groky is speaking or in a follow-up window.
 
-**Conversation and interruptions.** With `GROKY_CONVERSATION_MODE` on (default), Groky keeps listening for `GROKY_FOLLOWUP_WINDOW_MS` (default 15000) after a reply. Speech over a reply stops it once 192 ms of speech confirms a person, or the server hears speech while the local run is at least 128 ms. Groky's own voice in the mics does not cut the reply.
+**Conversation and interruptions.** With `GROKY_CONVERSATION_MODE` on (default), Groky keeps listening for `GROKY_FOLLOWUP_WINDOW_MS` (default 8000) after a reply. Speech over a reply stops it once 192 ms of speech confirms a person, or the server hears speech while the local run is at least 128 ms. Groky's own voice in the mics does not cut the reply.
 
 **Lines from outside.** `POST /speak {"text":"GROKY_SAY: ..."}` becomes a user text turn. The session instructions tell the model to speak only the text after `GROKY_SAY:`. PCM16 mono 16 kHz posted as `application/octet-stream` or `audio/*` plays directly.
 
