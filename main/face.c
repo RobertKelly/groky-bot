@@ -30,6 +30,7 @@
 #include "touch_gesture.h"
 #include "timer_arc.h"
 #include "ui_eyes.h"
+#include "groky_panel.h"
 #include "sounds.h"
 #include "voice_client.h"
 #include "voice_turn.h"
@@ -657,7 +658,7 @@ void face_ui_init(void *screen)
 
     static const uint32_t colors[MAX_TIMERS] = {0x3DDCFF, 0xFFB020, 0x7AA2FF, 0xFF6B6B};
     for (int i = 0; i < MAX_TIMERS; i++) {
-        s_arcs[i] = make_arc(scr, 704, 10, colors[i]);
+        s_arcs[i] = make_arc(scr, GROKY_PX(704), GROKY_PX(10), colors[i]);
         lv_obj_add_flag(s_arcs[i], LV_OBJ_FLAG_HIDDEN);
     }
 

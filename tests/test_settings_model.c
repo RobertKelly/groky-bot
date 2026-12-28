@@ -45,17 +45,20 @@ static void test_pages(void)
 static void test_layout(void)
 {
     expect("targets are thumb sized", SETTINGS_TARGET_PX >= SETTINGS_MIN_TARGET_PX && SETTINGS_MIN_TARGET_PX >= 64);
-    int mid = settings_safe_width(360, SETTINGS_TARGET_PX);
-    expect("a row through the centre is wide", mid > 600 && mid < 2 * (360 - SETTINGS_BEZEL_MARGIN) + 1);
-    int high = settings_safe_width(120, SETTINGS_TARGET_PX);
+    int mid = settings_safe_width(SETTINGS_RADIUS, SETTINGS_TARGET_PX);
+    expect("a row through the centre is wide",
+           mid > SETTINGS_PANEL_PX * 5 / 6 && mid < 2 * (SETTINGS_RADIUS - SETTINGS_BEZEL_MARGIN) + 1);
+    int high = settings_safe_width(SETTINGS_RADIUS / 3, SETTINGS_TARGET_PX);
     expect("rows near the top are narrower", high > 0 && high < mid);
-    expect("a row at the very top does not fit", settings_safe_width(20, SETTINGS_TARGET_PX) == 0);
-    expect("symmetric top and bottom", settings_safe_width(150, 72) == settings_safe_width(570, 72));
+    expect("a row at the very top does not fit", settings_safe_width(SETTINGS_RADIUS / 18, SETTINGS_TARGET_PX) == 0);
+    expect("symmetric top and bottom",
+           settings_safe_width(SETTINGS_RADIUS - 210, SETTINGS_TARGET_PX) ==
+               settings_safe_width(SETTINGS_RADIUS + 210, SETTINGS_TARGET_PX));
     int y = 0, h = 0, w = 0;
     settings_content_box(&y, &h, &w);
-    expect("content box is inside the panel", y > 0 && h > 200 && y + h < 720);
+    expect("content box is inside the panel", y > 0 && h > 200 && y + h < SETTINGS_PANEL_PX);
     /* Every corner of the content box (and header/footer rows) is inside the safe circle. */
-    int cx = 360 - w / 2;
+    int cx = SETTINGS_RADIUS - w / 2;
     int ok = settings_safe_width(y + 1, 2) >= w && settings_safe_width(y + h - 1, 2) >= w;
     expect("content corners do not clip at the bezel", ok && cx > 0);
     int header_y = y - SETTINGS_ROW_GAP - SETTINGS_TARGET_PX / 2;

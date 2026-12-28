@@ -21,6 +21,8 @@
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
+#include "groky_panel.h"
+
 static const char *TAG = "repair";
 
 #define WIFI_CONNECTED_BIT BIT0
@@ -295,20 +297,20 @@ static void show_repair(void)
     lv_obj_set_style_bg_color(screen, lv_color_hex(0x000000), 0);
     for (int i = 0; i < 2; i++) {
         lv_obj_t *eye = lv_obj_create(screen);
-        lv_obj_set_size(eye, 160, 160);
-        lv_obj_set_pos(eye, 190 + i * 220, 240);
+        lv_obj_set_size(eye, GROKY_PX(160), GROKY_PX(160));
+        lv_obj_set_pos(eye, GROKY_PX(190) + i * GROKY_PX(220), GROKY_PX(240));
         lv_obj_set_style_radius(eye, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_color(eye, lv_color_hex(0xFFD24A), 0);
         lv_obj_set_style_border_width(eye, 0, 0);
         lv_obj_t *lid = lv_obj_create(eye);
-        lv_obj_set_size(lid, 160, 20);
+        lv_obj_set_size(lid, GROKY_PX(160), GROKY_PX(20));
         lv_obj_set_style_bg_color(lid, lv_color_hex(0x000000), 0);
         lv_obj_set_style_border_width(lid, 0, 0);
     }
     lv_obj_t *label = lv_label_create(screen);
     lv_label_set_text(label, "repair");
     lv_obj_set_style_text_color(label, lv_color_hex(0xFFD24A), 0);
-    lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -80);
+    lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -GROKY_PX(80));
     bsp_display_unlock();
 }
 

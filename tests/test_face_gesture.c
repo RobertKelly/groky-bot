@@ -46,7 +46,7 @@ int main(void)
     int i;
 
     expect("ten colours", FACE_COLOR_COUNT == 10);
-    expect("swipe threshold suits a 720 panel", FACE_SWIPE_PX >= 64 && FACE_SWIPE_PX <= 120);
+    expect("swipe threshold suits the panel", FACE_SWIPE_PX >= 64 && FACE_SWIPE_PX <= 120);
     expect("a colour change decodes no extra frame", face_color_change_decodes() == 0);
     expect("right from a short move is still a tap",
            face_swipe_is_tap(face_swipe_from_delta(FACE_SWIPE_PX - 1, 0)));

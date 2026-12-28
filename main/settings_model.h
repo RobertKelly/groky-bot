@@ -4,15 +4,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "groky_panel.h"
+
 /* Layout and navigation rules for the round settings menu. Pure C, host
  * tested. settings_ui.c draws with LVGL; words appear only there. */
 
-#define SETTINGS_PANEL_PX 720
-#define SETTINGS_RADIUS 360
-#define SETTINGS_BEZEL_MARGIN 28 /* keep clear of the round bezel */
-#define SETTINGS_TARGET_PX 72    /* thumb target height, >= 64 */
-#define SETTINGS_MIN_TARGET_PX 64
-#define SETTINGS_ROW_GAP 10
+#define SETTINGS_PANEL_PX GROKY_PANEL_PX
+#define SETTINGS_RADIUS GROKY_PANEL_CENTER
+#define SETTINGS_BEZEL_MARGIN GROKY_PX(28) /* keep clear of the round bezel */
+#define SETTINGS_TARGET_PX GROKY_PX(72)    /* thumb target height, >= 64 */
+#define SETTINGS_MIN_TARGET_PX GROKY_PX(64)
+#define SETTINGS_ROW_GAP GROKY_PX(10)
 
 typedef enum {
     SETTINGS_HOME = 0,

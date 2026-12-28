@@ -2,16 +2,18 @@
 
 #include <stdbool.h>
 
-/* Minimal clock drawn on the rim of the 720x720 round glass: twelve hour
+#include "groky_panel.h"
+
+/* Minimal clock drawn on the rim of the round glass: twelve hour
  * dots, an hour arc from 12 o'clock to the hour hand, and a minute dot.
  * No digits, no words, no AM/PM. Pure C, host tested.
  *
  * Angles are tenths of a degree, clockwise from 12 o'clock ("clock"
  * angles). LVGL arcs start at 3 o'clock, so rim_clock_lv_deg() converts. */
 
-#define RIM_CENTER 360
-#define RIM_DOT_RADIUS 326  /* hour dots, inside the 704 px timer arcs */
-#define RIM_HAND_RADIUS 300 /* minute dot */
+#define RIM_CENTER GROKY_PANEL_CENTER
+#define RIM_DOT_RADIUS GROKY_PX(326)  /* hour dots, inside the timer arcs */
+#define RIM_HAND_RADIUS GROKY_PX(300) /* minute dot */
 
 typedef enum {
     RIM_CLOCK_HIDDEN = 0,

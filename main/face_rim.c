@@ -1,5 +1,6 @@
 #include "face_rim.h"
 
+#include "groky_panel.h"
 #include "ota_view.h"
 #include "rim_cue.h"
 #include "rim_ring.h"
@@ -9,19 +10,19 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 
-/* Diameters stay inside the 704 px timer arcs and the round glass. */
-#define VOL_SIZE 692
-#define VOL_WIDTH 16
-#define HOLD_SIZE 676
-#define HOLD_WIDTH 10
-#define OTA_SIZE 664
-#define OTA_WIDTH 8
-#define RING_SIZE 700
-#define RING_WIDTH 6
-#define CLOCK_DOT 10
-#define CLOCK_DOT_MAJOR 14
-#define CLOCK_HAND_DOT 18
-#define CLOCK_ARC_WIDTH 6
+/* Diameters stay inside the timer arcs and the round glass. */
+#define VOL_SIZE GROKY_PX(692)
+#define VOL_WIDTH GROKY_PX(16)
+#define HOLD_SIZE GROKY_PX(676)
+#define HOLD_WIDTH GROKY_PX(10)
+#define OTA_SIZE GROKY_PX(664)
+#define OTA_WIDTH GROKY_PX(8)
+#define RING_SIZE GROKY_PX(700)
+#define RING_WIDTH GROKY_PX(6)
+#define CLOCK_DOT GROKY_PX(10)
+#define CLOCK_DOT_MAJOR GROKY_PX(14)
+#define CLOCK_HAND_DOT GROKY_PX(18)
+#define CLOCK_ARC_WIDTH GROKY_PX(6)
 
 static lv_obj_t *s_vol_track;
 static lv_obj_t *s_vol;
@@ -200,7 +201,7 @@ void face_rim_init(lv_obj_t *screen)
 
     ring_image_init(screen);
 
-    s_hour_arc = rim_arc(screen, 2 * RIM_DOT_RADIUS - 28, CLOCK_ARC_WIDTH, false);
+    s_hour_arc = rim_arc(screen, 2 * RIM_DOT_RADIUS - GROKY_PX(28), CLOCK_ARC_WIDTH, false);
     lv_obj_set_style_arc_color(s_hour_arc, lv_color_hex(0xF4F1EA), LV_PART_INDICATOR);
     for (int i = 0; i < 12; i++) {
         int size = (i % 3) == 0 ? CLOCK_DOT_MAJOR : CLOCK_DOT;

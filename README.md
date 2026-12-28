@@ -1,6 +1,6 @@
 # Groky
 
-Groky is a round desktop voice device for Grok Bot: a Waveshare ESP32-P4 board with a 4-inch 720×720 touch face, dual mics, and an onboard NS4150B amplifier, running firmware that talks straight to xAI Realtime and to your Grok Bot webhook over the tailnet.
+Groky is a round desktop voice device for Grok Bot: a Waveshare ESP32-P4 board with a round touch face, dual mics, and an onboard NS4150B amplifier, running firmware that talks straight to xAI Realtime and to your Grok Bot webhook over the tailnet. The default build is the 4-inch 720×720 4C. The 3.4-inch 800×800 3.4C uses the same firmware tree with a panel overlay.
 
 The application processor is an ESP32-P4 with 32 MB in-package PSRAM and 32 MB NOR flash. Wi-Fi 6 comes from the onboard ESP32-C6 over SDIO (`esp_hosted`). The tree builds with ESP-IDF v5.5.6. The core speaker is a Shutao 8 ohm 5 W kit driver on the board PH2.0 header. A Dayton Audio ND65-4 in a sealed cup is an optional upgrade.
 
@@ -40,6 +40,7 @@ Front to rear, the stack is the threaded front bezel ring, the TPU gasket, the r
 | --- | --- | --- | --- |
 | 1 | Front bezel ring and TPU gasket | Threaded smooth front ring (134.8 mm OD) over a 1.0 mm TPU 95A glass-edge gasket | Core, 3D printed, Rev 11 · [STL files](enclosure/stl/) |
 | 2 | Waveshare ESP32-P4-WIFI6-Touch-LCD-4C (SKU 31522) | 4-inch 720×720 round IPS touch display, ESP32-P4 (32 MB PSRAM / 32 MB NOR flash), ESP32-C6 Wi-Fi 6 via SDIO, ES8311 codec, onboard NS4150B amplifier enabled high on GPIO53, ES7210 dual mics | Core · [Waveshare family page](https://www.waveshare.com/esp32-p4-wifi6-touch-lcd-3.4c.htm) · [Amazon](https://www.amazon.com/Waveshare-Development-Toughened-Microphones-Bluetooth/dp/B0F9YLX8J2) |
+| 2b | Waveshare ESP32-P4-WIFI6-Touch-LCD-3.4C (SKU 31523) | Sibling XC board: same ESP32-P4 / C6 / audio / 32 MB flash and PSRAM, 3.4-inch 800×800 round IPS touch display | Supported variant · [Waveshare family page](https://www.waveshare.com/esp32-p4-wifi6-touch-lcd-3.4c.htm) |
 | 3 | 3D-printed dome enclosure (Rev 11) | 140 mm smooth rounded dome, 12° upward tilt, flat base foot, upward-firing top dot crown, 4 mic holes per shoulder, smooth rear wall with a 3-hole USB-C mount | Core, PETG or PLA · [STL files](enclosure/README.md) |
 | 4 | Shutao 8 ohm 5 W double-cavity mini speaker | Compact enclosed speaker firing upward through the top dots; 2-pin lead to the board PH2.0 header, driven by the onboard NS4150B | Core kit build · [Amazon](https://www.amazon.com/dp/B0DL9SFH49) |
 | 5 | Poyiccot right-angle panel-mount USB-C jack | Mounts behind the 2.5 mm back wall with 2 × M3 × 8 pan-head screws at 17.0 mm spacing (2 × 3.2 mm screw holes + 12.4 × 7.0 mm center opening) | Core · [Amazon](https://www.amazon.com/dp/B086W5TSZB) |
@@ -73,7 +74,7 @@ All voice, wake-word, UI, tailnet, and OTA logic runs on the ESP32-P4 under ESP-
 
 ```mermaid
 flowchart LR
-  ui["LVGL UI: 720x720 round display, touch"]
+  ui["LVGL UI: round display, touch"]
   wake["Wake and offline commands: microWakeWord and MultiNet7"]
   audio["Audio pipeline: ES7210 mics, ES8311, NS4150B GPIO53"]
   http["HTTP admin: port 80"]
@@ -238,7 +239,7 @@ The bot writes `GROKY_SETUP_TOKEN` from its vault with `keysetup set <token>`. S
 
 ## Hardware
 
-- Waveshare ESP32-P4-WIFI6-Touch-LCD-4C, with Wi-Fi 6 from the onboard ESP32-C6.
+- Waveshare ESP32-P4-WIFI6-Touch-LCD-4C, with Wi-Fi 6 from the onboard ESP32-C6. The 3.4C sibling uses the same radios, codecs and pins, with an 800×800 panel.
 - ES8311 codec and the onboard NS4150B amplifier, enabled on GPIO53.
 - Mic 1 and the ES7210 MIC3 speaker loopback through a one-mic AFE, with voice-communication high-performance echo cancellation, `VAD_MODE_0`, and WebRTC NS off. The loopback runs at 0 dB PGA so it does not clip.
 - Self-trained microWakeWord models for "Hey Groky" and "Hey Grok Bot", with optional "Hey Grok". See [docs/WAKE_WORD.md](docs/WAKE_WORD.md).
@@ -326,7 +327,7 @@ Quiet hours are set with `PUT /v1/local` (`{"quiet_hours":true,"quiet_start":"22
 
 ## Face and touch
 
-The 720×720 round screen shows the vector face: 25 body shapes (round, squircle, teardrop, dome, tablet, clover, cylinder, pebble, bean, egg, capsule, hex, gem, crystal, wedge, shield, arch, cloud, leaf, square, sparkle, flower, heart, house, star), a full-screen eyes-only look, and a set of colours. Swipe up or down, Settings, or the USB `shape` command cycles those looks. The thinking mood (half-lidded eyes and a glance) shows that Groky is busy. Working dots and a thinking ring are not drawn. A running timer draws a countdown arc on the rim. A ringing timer hides that arc and pulses an amber ring. The idle rim clock is twelve hour dots, an hour arc and a minute dot, with no digits. It stays hidden unless Settings has **Rim clock when idle** on (the default is off), the wall clock is synced, and Groky is idle and either untouched for 15 seconds or in night dim. The PPA path draws the face straight into the panel framebuffers only while the face is the only thing on screen. A visible rim clock, timer arc, volume arc or other rim cue switches back to LVGL, so those marks still paint, including over the full-screen eyes-only look. The face screen has no words. Settings is the only place with text. Without Wi-Fi the face colour fades to gray. The backlight also dims for Auto-Dim at night, quiet hours, a `/show` idle `night` flag when Auto-Dim is on, and Do Not Disturb.
+The round screen shows the vector face: 25 body shapes (round, squircle, teardrop, dome, tablet, clover, cylinder, pebble, bean, egg, capsule, hex, gem, crystal, wedge, shield, arch, cloud, leaf, square, sparkle, flower, heart, house, star), a full-screen eyes-only look, and a set of colours. Swipe up or down, Settings, or the USB `shape` command cycles those looks. The thinking mood (half-lidded eyes and a glance) shows that Groky is busy. Working dots and a thinking ring are not drawn. A running timer draws a countdown arc on the rim. A ringing timer hides that arc and pulses an amber ring. The idle rim clock is twelve hour dots, an hour arc and a minute dot, with no digits. It stays hidden unless Settings has **Rim clock when idle** on (the default is off), the wall clock is synced, and Groky is idle and either untouched for 15 seconds or in night dim. The PPA path draws the face straight into the panel framebuffers only while the face is the only thing on screen. A visible rim clock, timer arc, volume arc or other rim cue switches back to LVGL, so those marks still paint, including over the full-screen eyes-only look. The face screen has no words. Settings is the only place with text. Without Wi-Fi the face colour fades to gray. The backlight also dims for Auto-Dim at night, quiet hours, a `/show` idle `night` flag when Auto-Dim is on, and Do Not Disturb.
 
 | Input | What Groky does |
 | --- | --- |
@@ -380,7 +381,7 @@ A new board has empty flash. The first install is a USB write of every partition
 
 ### Prerequisites
 
-- Waveshare ESP32-P4-WIFI6-Touch-LCD-4C, 32 MB flash, ESP32-P4 rev 3.x
+- Waveshare ESP32-P4-WIFI6-Touch-LCD-4C, 32 MB flash, ESP32-P4 rev 3.x. For the 3.4C, flash `groky-34c-flash.bin` instead of `groky-flash.bin`.
 - USB-C cable on the **USB-C UART** port, or the ESP32-P4 USB-Serial-JTAG
   port ([docs/FLASHING.md](docs/FLASHING.md))
 - A computer with Python 3
@@ -536,14 +537,28 @@ New owners can import the [Groky setup bot template](https://x.ai/bot/ym-747gxLX
 
 ## Build and flash
 
-The GitHub Actions workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) uses the `espressif/idf:v5.5.6` image on `ubuntu-latest`. It runs on pushes to `main`, pull requests and manual dispatch. It runs the host tests, builds the firmware and uploads the artifact `groky-esp32p4`, including `groky-flash.bin` (one image, written at offset `0x0`). Pull request builds stop at that artifact. After a push to `main` passes, the same workflow publishes a GitHub Release tagged `v<YYYYMMDD>-<shortsha>` from the commit date (UTC) and the 7-character git sha, marked latest, with `groky.bin`, `groky.bin.sha256` and `manifest.json` (`version`, `git_sha`, `sha256`, `size`, `url`) for OTA, plus `groky-flash.bin`, the separate bootloader, partition table, otadata, factory, model and storage bins, `flash_args` and `flash-manifest.json` for a blank-board USB flash. The firmware embeds that same version and git sha.
+The GitHub Actions workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) uses the `espressif/idf:v5.5.6` image on `ubuntu-latest`. It runs on pushes to `main`, pull requests and manual dispatch. It runs the host tests, builds the 4C firmware and the 3.4C firmware, and uploads the artifacts `groky-esp32p4` and `groky-esp32p4-34c`, each including a merged flash image written at offset `0x0`. Pull request builds stop at those artifacts. After a push to `main` passes, the same workflow publishes a GitHub Release tagged `v<YYYYMMDD>-<shortsha>` from the commit date (UTC) and the 7-character git sha, marked latest, with `groky.bin`, `groky.bin.sha256` and `manifest.json` (`version`, `git_sha`, `sha256`, `size`, `url`) for 4C OTA, plus `groky-flash.bin`, the separate bootloader, partition table, otadata, factory, model and storage bins, `flash_args` and `flash-manifest.json` for a blank 4C USB flash. The 3.4C files use the `-34c` suffix: `groky-34c.bin`, `groky-34c-flash.bin`, `flash_args-34c` and `flash-manifest-34c.json`. `manifest.json` also carries `board_34c` with the 3.4C OTA hash, size and URL. The firmware embeds that same version and git sha. One binary cannot drive both panels: the JD9365 init tables differ.
 
 ```bash
-# from an exported ESP-IDF v5.5.6 tree
+# from an exported ESP-IDF v5.5.6 tree, 4C (default)
 idf.py set-target esp32p4
 idf.py build
 cd factory && idf.py set-target esp32p4 && idf.py build && cd ..
 python3 tools/pack_usb_image.py
+```
+
+3.4C:
+
+```bash
+idf.py -B build-34c -D SDKCONFIG=sdkconfig.34c \
+  -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.34c" set-target esp32p4
+idf.py -B build-34c -D SDKCONFIG=sdkconfig.34c \
+  -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.34c" build
+cd factory && idf.py -B build-34c -D SDKCONFIG=sdkconfig.34c \
+  -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.34c" set-target esp32p4 && \
+  idf.py -B build-34c -D SDKCONFIG=sdkconfig.34c \
+  -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.34c" build && cd ..
+python3 tools/pack_usb_image.py --build build-34c --factory factory/build-34c/groky_factory.bin
 ```
 
 Docker, same image as CI:
@@ -571,7 +586,7 @@ The trained `hey_groky` and `hey_grok_bot` pairs are in `assets/wake/`. An optio
 
 ### OTA
 
-A Grok Bot whose computer is a tailnet peer can own updates. Once a day, or when asked, it checks the latest GitHub Release, compares `manifest.json` to `GET /version`, and if the version or git sha differs it downloads `groky.bin` and pushes that file straight to Groky. No separate file server is needed.
+A Grok Bot whose computer is a tailnet peer can own updates. Once a day, or when asked, it checks the latest GitHub Release, compares `manifest.json` to `GET /version`, and if the version or git sha differs it downloads `groky.bin` for a 4C, or `groky-34c.bin` for a 3.4C, and pushes that file straight to Groky. No separate file server is needed. The two panels need different JD9365 init tables, so a 4C image must not be sent to a 3.4C.
 
 1. Read the latest release (`gh release view --json tagName` or the GitHub API) and download `manifest.json`.
 2. `GET /version` with the setup token. The JSON has `version`, `git_sha`, `build_time`, `partition`, `pending_verify` and `last_rollback`.
@@ -640,7 +655,7 @@ TLS uses the ESP-IDF certificate bundle and the default hostname check. SNTP set
 | `joltwallet/littlefs` | 1.16.1 | The `storage` partition |
 | MicroLink | v2.3.0 (vendored) | Tailscale client in `components/microlink`, stacks and queues in PSRAM |
 
-Display type is `CONFIG_BSP_LCD_TYPE_720_720_4_INCH`. The BSP's own default is the 3.4-inch 800×800 panel. `GROKY_DISPLAY_ROTATE_180` (default off) flips the panel and touch for an enclosure that mounts the board upside down.
+Display type is `CONFIG_BSP_LCD_TYPE_720_720_4_INCH` in `sdkconfig.defaults`. The 3.4C overlay `sdkconfig.defaults.34c` sets `CONFIG_BSP_LCD_TYPE_800_800_3_4_INCH`. The BSP's own default is the 3.4-inch 800×800 panel. Layout is authored in 720 design pixels and scaled to the selected panel. `GROKY_DISPLAY_ROTATE_180` (default off) flips the panel and touch for an enclosure that mounts the board upside down.
 
 ## Pin map
 

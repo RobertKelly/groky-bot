@@ -3,11 +3,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Touch gestures on the 720x720 round face. Pure C, host tested.
+#include "groky_panel.h"
+
+/* Touch gestures on the round face. Pure C, host tested.
  *
- *   one finger, right rim (x >= 610), held 1.0 s  -> volume mode: drag up
- *       and down for 0..100, soft ticks per 5 % (rate limited), the rim arc
- *       fades 1.0 s after the finger lifts and the level is saved then
+ *   one finger, right rim (x >= TG_RIGHT_EDGE_X), held 1.0 s  -> volume mode:
+ *       drag up and down for 0..100, soft ticks per 5 % (rate limited), the
+ *       rim arc fades 1.0 s after the finger lifts and the level is saved then
  *   two fingers anywhere, held 0.9 s                -> settings, with a rim
  *       fill cue while the fingers stay down
  *   one finger elsewhere, held 2.0 s                -> settings (fallback
@@ -16,23 +18,23 @@
  *       a pending Grok Bot wait, a reply or a listening turn at once;
  *       otherwise wait 350 ms for a second tap
  *   double tap                                      -> mic mute / DND toggle
- *   stroke of 80 px or more                         -> swipe (colour/shape)
+ *   stroke of TG_SWIPE_PX or more                   -> swipe (colour/shape)
  *
  * A right-edge hold never opens settings, and a two-finger hold never
- * becomes volume, a tap or a swipe. */
+ * becomes volume, a tap or a swipe. Pixel distances follow the panel. */
 
-#define TG_SCREEN_PX 720
-#define TG_RIGHT_EDGE_X 610
+#define TG_SCREEN_PX GROKY_PANEL_PX
+#define TG_RIGHT_EDGE_X GROKY_PX(610)
 #define TG_VOLUME_HOLD_MS 1000
 #define TG_SETTINGS_HOLD_MS 900
 #define TG_SETTINGS_CUE_MS 150   /* no fill for a second finger that only brushes */
 #define TG_LONG_HOLD_MS 2000
 #define TG_LONG_CUE_MS 600       /* one-finger fill starts here */
 #define TG_DOUBLE_TAP_MS 350
-#define TG_SLOP_PX 24            /* a hold that moves further is not a hold */
-#define TG_MULTI_SLOP_PX 72      /* pinch or two-finger stroke cancels the hold */
-#define TG_SWIPE_PX 80           /* same as FACE_SWIPE_PX */
-#define TG_VOLUME_TRAVEL_PX 400  /* finger travel for the whole 0..100 range */
+#define TG_SLOP_PX GROKY_PX(24)            /* a hold that moves further is not a hold */
+#define TG_MULTI_SLOP_PX GROKY_PX(72)      /* pinch or two-finger stroke cancels the hold */
+#define TG_SWIPE_PX GROKY_PX(80)           /* same as FACE_SWIPE_PX */
+#define TG_VOLUME_TRAVEL_PX GROKY_PX(400)  /* finger travel for the whole 0..100 range */
 #define TG_VOLUME_STEP 5         /* one tick earcon per step */
 #define TG_TICK_GAP_MS 90        /* at most ~11 ticks a second */
 #define TG_VOLUME_SHOW_MS 1000   /* arc stays after release */

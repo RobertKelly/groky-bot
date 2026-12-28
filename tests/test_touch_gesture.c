@@ -1,5 +1,6 @@
 /* Touch gestures. gcc -Wall -Werror -I main tests/test_touch_gesture.c main/touch_gesture.c */
 #include "touch_gesture.h"
+#include "groky_panel.h"
 
 #include <stdio.h>
 
@@ -51,9 +52,11 @@ static unsigned idle_until(touch_gesture_t *g, int64_t from, int64_t to)
 
 static void test_zones(void)
 {
-    expect("right rim zone starts at x 610", tg_in_right_edge(610, 360) && !tg_in_right_edge(609, 360));
-    expect("right rim zone is the rightmost 110 px", TG_SCREEN_PX - TG_RIGHT_EDGE_X == 110);
-    expect("off-panel x is not the rim", !tg_in_right_edge(720, 360));
+    expect("right rim zone starts at the scaled edge",
+           tg_in_right_edge(TG_RIGHT_EDGE_X, GROKY_PANEL_CENTER) &&
+               !tg_in_right_edge(TG_RIGHT_EDGE_X - 1, GROKY_PANEL_CENTER));
+    expect("right rim zone is the rightmost scaled band", TG_SCREEN_PX - TG_RIGHT_EDGE_X == GROKY_PX(110));
+    expect("off-panel x is not the rim", !tg_in_right_edge(TG_SCREEN_PX, GROKY_PANEL_CENTER));
     expect("hold timings match the spec",
            TG_VOLUME_HOLD_MS == 1000 && TG_SETTINGS_HOLD_MS >= 800 && TG_SETTINGS_HOLD_MS <= 1000 &&
                TG_DOUBLE_TAP_MS == 350 && TG_VOLUME_SHOW_MS == 1000);

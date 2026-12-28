@@ -50,6 +50,8 @@ C_TESTS = [
     (["tests/test_earcon_synth.c", "main/earcon_synth.c"], ["-lm"]),
     (["tests/test_url_form.c", "main/url_form.c"], []),
     (["tests/test_settings_model.c", "main/settings_model.c", "main/ux_status.c"], ["-lm"]),
+    (["tests/test_panel_layout.c", "main/settings_model.c", "main/rim_clock.c", "main/touch_gesture.c",
+      "main/ux_status.c"], ["-lm"]),
     (["tests/test_wifi_scan_list.c", "main/wifi_scan_list.c"], ["-Wextra"]),
     (["tests/test_wifi_join.c", "main/wifi_join.c"], ["-Wextra"]),
     (["tests/test_wifi_link.c", "main/wifi_link.c"], ["-Wextra"]),
@@ -141,6 +143,12 @@ def main() -> None:
         cmd = ["gcc", "-Wall", "-Werror", "-I", "main", *flags, *sources, "-o", out, *libs]
         run(cmd)
         run([out])
+        if sources[0] == "tests/test_panel_layout.c":
+            out800 = "/tmp/test_panel_layout_800"
+            cmd800 = ["gcc", "-Wall", "-Werror", "-I", "main", "-DGROKY_PANEL_PX=800", *flags, *sources,
+                      "-o", out800, *libs]
+            run(cmd800)
+            run([out800])
     for script in PY_TESTS:
         run([sys.executable, script])
     print("host tests passed")

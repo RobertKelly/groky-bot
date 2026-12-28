@@ -9,20 +9,20 @@
 #include "esp_timer.h"
 #include "lvgl.h"
 
+#include "groky_panel.h"
 #include "settings_ui.h"
 #include "tailnet.h"
 #include "tailnet_retry.h"
 
 static const char *TAG = "tailnet_ui";
 
-/* The glass is a 720 px circle. The white card (QR plus a quiet zone) is
- * 296 px square, centred: its corners sit 209 px from the centre, well
- * inside the 360 px radius. The caption sits above it and the link text
- * below, both on chords wider than their labels. */
-#define QR_PX 264
-#define QR_PAD 16
+/* The white card (QR plus a quiet zone) is centred on the round glass.
+ * The caption sits above it and the link text below, both on chords
+ * wider than their labels. Sizes follow the panel. */
+#define QR_PX GROKY_PX(264)
+#define QR_PAD GROKY_PX(16)
 #define CARD_PX (QR_PX + 2 * QR_PAD)
-#define TEXT_W 440
+#define TEXT_W GROKY_PX(440)
 #define TICK_MS 500
 
 static atomic_bool s_open;
@@ -102,13 +102,13 @@ static void open_overlay(const char *url)
     lv_obj_add_event_cb(s_root, root_clicked, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *caption = text(s_root, "Scan to add Groky\nto Tailscale", false, 0xEDEDED);
-    lv_obj_align(caption, LV_ALIGN_TOP_MID, 0, h / 2 - CARD_PX / 2 - 72);
+    lv_obj_align(caption, LV_ALIGN_TOP_MID, 0, h / 2 - CARD_PX / 2 - GROKY_PX(72));
 
     lv_obj_t *card = lv_obj_create(s_root);
     plain(card);
     lv_obj_set_size(card, CARD_PX, CARD_PX);
     lv_obj_center(card);
-    lv_obj_set_style_radius(card, 12, 0);
+    lv_obj_set_style_radius(card, GROKY_PX(12), 0);
     lv_obj_set_style_bg_color(card, lv_color_hex(0xFFFFFF), 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_remove_flag(card, LV_OBJ_FLAG_CLICKABLE);
@@ -129,9 +129,9 @@ static void open_overlay(const char *url)
     }
 
     lv_obj_t *link = text(s_root, url, true, 0xB0B0B8);
-    lv_obj_align(link, LV_ALIGN_TOP_MID, 0, h / 2 + CARD_PX / 2 + 16);
+    lv_obj_align(link, LV_ALIGN_TOP_MID, 0, h / 2 + CARD_PX / 2 + GROKY_PX(16));
     lv_obj_t *hint = text(s_root, "Tap to close", true, 0x808088);
-    lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, h / 2 + CARD_PX / 2 + 78);
+    lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, h / 2 + CARD_PX / 2 + GROKY_PX(78));
 
     lv_obj_move_foreground(s_root);
     strncpy(s_shown_url, url, sizeof(s_shown_url) - 1);
