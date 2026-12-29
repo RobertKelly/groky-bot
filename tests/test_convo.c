@@ -250,7 +250,7 @@ int main(void)
     expect("wake hold fits the pre-roll ring", CONVO_WAKE_HOLD_MAX_MS < CONVO_PREROLL_RING_MS);
     expect("pre-roll fits the ring", CONVO_PREROLL_MS < CONVO_PREROLL_RING_MS &&
                                          CONVO_BARGE_PREROLL_MS < CONVO_PREROLL_RING_MS);
-    expect("follow-up window is 15 s", CONVO_FOLLOWUP_MS == 15000);
+    expect("follow-up window is 8 s", CONVO_FOLLOWUP_MS == 8000);
     expect("listen cap is longer than the window", CONVO_LISTEN_MAX_MS > CONVO_FOLLOWUP_MS);
 
     test_ambient_vad();

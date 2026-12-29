@@ -104,7 +104,7 @@ static inline esp_err_t run_on_internal_stack(esp_err_t (*fn)(void *), void *arg
     "sdkconfig.h": """
 #pragma once
 #define CONFIG_GROKY_CONVERSATION_MODE 1
-#define CONFIG_GROKY_FOLLOWUP_WINDOW_MS 15000
+#define CONFIG_GROKY_FOLLOWUP_WINDOW_MS 8000
 #define CONFIG_GROKY_MN_DET_THRESHOLD 2000
 """,
     "model_path.h": """
@@ -286,12 +286,12 @@ int main(void)
     expect("an ordinary reply is not cut", s_state == GROKY_STATE_SPEAKING && g_cancels == 0);
 
     /* Case 3: AFE flickers once a second for a minute, server_vad hears
-     * nothing. The window closes at its 5 s deadline. */
+     * nothing. The window closes at its 8 s deadline. */
     open_followup();
     int64_t opened = g_now;
     int64_t deadline = s_deadline_us;
-    expect("follow-up deadline is the 15 s window",
-           deadline == opened + (int64_t)CONFIG_GROKY_FOLLOWUP_WINDOW_MS * 1000 && CONFIG_GROKY_FOLLOWUP_WINDOW_MS == 15000);
+    expect("follow-up deadline is the 8 s window",
+           deadline == opened + (int64_t)CONFIG_GROKY_FOLLOWUP_WINDOW_MS * 1000 && CONFIG_GROKY_FOLLOWUP_WINDOW_MS == 8000);
     int64_t closed = -1;
     for (int64_t t = opened + 500000; t < opened + 60000000; t += 1000000) {
         g_now = t;

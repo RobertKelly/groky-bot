@@ -131,8 +131,8 @@ int main(void)
     post(GROKY_EVT_SPEAK_END);
     expect("the follow-up window opens for the configured window",
            state_machine_followup() && s_deadline_us == g_now + (int64_t)followup_ms() * 1000);
-    expect("the follow-up window is 15 s", followup_ms() == 15000 && CONVO_FOLLOWUP_MS == 15000);
-    run_until(g_now + 14000000);
+    expect("the follow-up window is 8 s", followup_ms() == 8000 && CONVO_FOLLOWUP_MS == 8000);
+    run_until(g_now + 7000000);
     post(GROKY_EVT_WAKE);
     expect("a wake heard inside the follow-up window keeps listening as a fresh turn",
            s_state == GROKY_STATE_LISTENING && !state_machine_followup() && g_uplink &&
