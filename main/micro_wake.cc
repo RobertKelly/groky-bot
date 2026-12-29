@@ -65,6 +65,12 @@ typedef struct {
     uint32_t inferences;
     uint8_t alive_peak;
     int64_t invoke_us;
+    int last_prob_milli;
+    int last_peak_milli;
+    int last_avg_milli;
+    int feed_prob_milli;
+    int feed_peak_milli;
+    int feed_avg_milli;
 } mww_slot_t;
 
 typedef struct {
@@ -330,6 +336,22 @@ const char *micro_wake_model_name(int index)
     return s_eng->slots[index].name;
 }
 
+bool micro_wake_model_score(int index, micro_wake_hit_t *hit)
+{
+    const mww_slot_t *s;
+    if (!s_ready || s_eng == NULL || hit == NULL || index < 0 || index >= s_eng->slot_count) {
+        return false;
+    }
+    s = &s_eng->slots[index];
+    hit->name = s->name;
+    hit->prob_milli = s->feed_avg_milli > 0 ? s->feed_prob_milli : s->last_prob_milli;
+    hit->peak_milli = s->feed_avg_milli > 0 ? s->feed_peak_milli : s->last_peak_milli;
+    hit->avg_milli = s->feed_avg_milli > 0 ? s->feed_avg_milli : s->last_avg_milli;
+    hit->cutoff_milli = mww_prob_milli(s->decider.cutoff);
+    hit->window = s->decider.window;
+    return true;
+}
+
 static void slot_reset(mww_slot_t *s)
 {
     mww_stride_reset(&s->stride);
@@ -338,6 +360,12 @@ static void slot_reset(mww_slot_t *s)
     s->variables->ResetAll();
     mww_decider_reset(&s->decider);
     mww_diag_init(&s->diag);
+    s->last_prob_milli = 0;
+    s->last_peak_milli = 0;
+    s->last_avg_milli = 0;
+    s->feed_prob_milli = 0;
+    s->feed_peak_milli = 0;
+    s->feed_avg_milli = 0;
 }
 
 void micro_wake_reset(const char *why)
@@ -416,6 +444,20 @@ static bool on_slice(mww_engine_t *e, const uint16_t *values, micro_wake_hit_t *
         deciders[i] = &s->decider;
     }
     int won = mww_deciders_check(deciders, (size_t)e->slot_count, ev);
+    for (int i = 0; i < e->slot_count; i++) {
+        mww_slot_t *s = &e->slots[i];
+        int avg = mww_prob_milli(ev[i].avg);
+        int peak = mww_prob_milli(ev[i].max);
+        int prob = mww_prob_milli(ev[i].latest);
+        s->last_prob_milli = prob;
+        s->last_peak_milli = peak;
+        s->last_avg_milli = avg;
+        if (avg > s->feed_avg_milli || (avg == s->feed_avg_milli && peak > s->feed_peak_milli)) {
+            s->feed_prob_milli = prob;
+            s->feed_peak_milli = peak;
+            s->feed_avg_milli = avg;
+        }
+    }
     if (won >= 0) {
         const mww_slot_t *s = &e->slots[won];
         ESP_LOGI(TAG, "wake word \"%s\": prob %d/1000, window avg %d/1000 (max %d) over %d > cutoff %d/1000",
@@ -424,6 +466,7 @@ static bool on_slice(mww_engine_t *e, const uint16_t *values, micro_wake_hit_t *
         if (hit != NULL) {
             hit->name = s->name;
             hit->prob_milli = mww_prob_milli(ev[won].latest);
+            hit->peak_milli = mww_prob_milli(ev[won].max);
             hit->avg_milli = mww_prob_milli(ev[won].avg);
             hit->cutoff_milli = mww_prob_milli(ev[won].cutoff);
             hit->window = s->decider.window;
@@ -448,6 +491,11 @@ bool micro_wake_feed(const int16_t *pcm, size_t n, micro_wake_hit_t *hit)
     }
     mww_engine_t *e = s_eng;
     bool detected = false;
+    for (int i = 0; i < e->slot_count; i++) {
+        e->slots[i].feed_prob_milli = 0;
+        e->slots[i].feed_peak_milli = 0;
+        e->slots[i].feed_avg_milli = 0;
+    }
     while (n > 0) {
         size_t read = 0;
         struct FrontendOutput out = FrontendProcessSamples(&e->frontend, pcm, n, &read);

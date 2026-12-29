@@ -2,6 +2,8 @@
 
 #include <stdio.h>
 
+#include "wake_hist.h"
+
 int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s, const char *last_rollback,
                 const char *tailnet, int tailnet_attempts, const char *last_ota_error, const char *ota_stage,
                 const health_voice_t *voice)
@@ -79,6 +81,38 @@ int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s,
     if (n < 0 || (size_t)n >= cap) {
         out[0] = '\0';
         return -1;
+    }
+    if (n < 1 || out[n - 1] != '}') {
+        out[0] = '\0';
+        return -1;
+    }
+    {
+        size_t used = (size_t)(n - 1);
+        int prefix;
+        int w;
+        int tail;
+        if (used + 10 >= cap) {
+            out[0] = '\0';
+            return -1;
+        }
+        prefix = snprintf(out + used, cap - used, ",\"wakes\":");
+        if (prefix < 0 || (size_t)prefix >= cap - used) {
+            out[0] = '\0';
+            return -1;
+        }
+        used += (size_t)prefix;
+        w = wake_hist_json_array(out + used, cap - used);
+        if (w < 0) {
+            out[0] = '\0';
+            return -1;
+        }
+        used += (size_t)w;
+        tail = snprintf(out + used, cap - used, "}");
+        if (tail < 0 || (size_t)tail >= cap - used) {
+            out[0] = '\0';
+            return -1;
+        }
+        n = (int)(used + (size_t)tail);
     }
     return n;
 }

@@ -24,6 +24,7 @@
 #include "voice_client.h"
 #include "micro_wake.h"
 #include "mww_decide.h"
+#include "wake_hist.h"
 
 static const char *TAG = "wake";
 
@@ -164,6 +165,7 @@ static bool check_barge(const afe_fetch_result_t *result, const int16_t *pcm, in
     if (!fired) {
         return false;
     }
+    wake_hist_add(WAKE_HIST_BARGE, NULL, 0, 0, 0, 0);
     if (state == GROKY_STATE_THINKING) {
         ESP_LOGI(TAG, "barge-in while thinking mic rms %d ref rms %d, cancelling the pending reply", mic, ref);
         voice_client_cancel();
@@ -220,12 +222,24 @@ static bool micro_wake_check(const int16_t *pcm, int samples, bool local)
         return false;
     }
     micro_wake_hit_t hit;
-    if (!micro_wake_feed(pcm, (size_t)samples, &hit) || local) {
+    bool detected = micro_wake_feed(pcm, (size_t)samples, &hit);
+    if (!detected || local) {
+        if (!local) {
+            int i;
+            int n = micro_wake_model_count();
+            for (i = 0; i < n; i++) {
+                micro_wake_hit_t score;
+                if (micro_wake_model_score(i, &score)) {
+                    wake_hist_observe(i, score.name, score.peak_milli, score.avg_milli, score.cutoff_milli, 0);
+                }
+            }
+        }
         return false;
     }
     if (gate == MWW_GATE_LISTEN) {
         ESP_LOGI(TAG, "%s in the follow-up window: window avg %d/1000 over %d > cutoff %d/1000, listening on as a new turn",
                  hit.name, hit.avg_milli, hit.window, hit.cutoff_milli);
+        wake_hist_add(WAKE_HIST_FOLLOWUP, hit.name, hit.peak_milli, hit.avg_milli, hit.cutoff_milli, 0);
         event_bus_post(GROKY_EVT_WAKE, 0, NULL);
         return false;
     }
@@ -236,6 +250,7 @@ static bool micro_wake_check(const int16_t *pcm, int samples, bool local)
     }
     ESP_LOGI(TAG, "%s: window avg %d/1000 over %d > cutoff %d/1000 (prob %d/1000), capture starts now",
              hit.name, hit.avg_milli, hit.window, hit.cutoff_milli, hit.prob_milli);
+    wake_hist_add(WAKE_HIST_WAKE, hit.name, hit.peak_milli, hit.avg_milli, hit.cutoff_milli, 0);
     return true;
 }
 

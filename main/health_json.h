@@ -22,6 +22,8 @@ typedef struct {
     const char *input_transport;
 } health_voice_t;
 
+#define HEALTH_JSON_MAX 5120
+
 int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s, const char *last_rollback,
                 const char *tailnet, int tailnet_attempts, const char *last_ota_error, const char *ota_stage,
                 const health_voice_t *voice);

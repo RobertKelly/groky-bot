@@ -34,6 +34,7 @@
 #include "sounds.h"
 #include "voice_client.h"
 #include "voice_turn.h"
+#include "wake_hist.h"
 
 static const char *TAG = "face";
 /* Face UX */
@@ -464,6 +465,7 @@ static void handle_tap(void)
         return;
     }
     ESP_LOGI(TAG, "tap, start listening");
+    wake_hist_add(WAKE_HIST_TAP, NULL, 0, 0, 0, 0);
     event_bus_post(GROKY_EVT_TALK, 0, NULL);
 }
 

@@ -22,6 +22,7 @@
 #include "state_machine.h"
 #include "voice_client.h"
 #include "voice_turn.h"
+#include "wake_hist.h"
 
 static const char *TAG = "cmd";
 
@@ -224,6 +225,7 @@ static void handle(int id)
     case CMD_WAKE:
         moods_set_asleep(false);
         sounds_play_why("wake", "wake command");
+        wake_hist_add(WAKE_HIST_COMMAND, NULL, 0, 0, 0, 0);
         break;
     default:
         break;

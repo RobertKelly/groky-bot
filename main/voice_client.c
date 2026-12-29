@@ -57,6 +57,7 @@
 #include "voice_persona.h"
 #include "handoff_pace.h"
 #include "handoff_ack.h"
+#include "wake_hist.h"
 
 #define SESSION_JSON_MAX 8192
 #define ASK_TEXT_MAX 1400
@@ -2161,8 +2162,12 @@ static void handle_event_json(const char *json, int len)
             ESP_LOGI(TAG, "speech_started in the echo listen window");
         }
         /* voice-responsiveness: more said while it works continues the turn. */
+        if (state_machine_followup()) {
+            wake_hist_followup_speech();
+        }
         if (convo_may_continue(s_uplink_on && state_machine_state() == GROKY_STATE_THINKING, s_playing,
                                voice_client_tool_reply_owed())) {
+            wake_hist_add(WAKE_HIST_OTHER, NULL, 0, 0, 0, 0);
             event_bus_post(GROKY_EVT_CONTINUE, 0, NULL);
         }
     } else if (strcmp(name, "input_audio_buffer.committed") == 0) {
