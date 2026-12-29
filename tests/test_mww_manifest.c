@@ -122,7 +122,7 @@ int main(void)
                 expect("shipped hey_groky.json parses", mww_manifest_parse(buf, n, &m));
                 expect("shipped Hey Groky label is Hey Groky", strcmp(m.wake_word, "Hey Groky") == 0);
                 expect("shipped hey_groky model file matches", strcmp(m.model_file, "hey_groky.tflite") == 0);
-                expect("shipped Hey Groky cutoff is 960 thousandths", m.probability_cutoff_milli == 960);
+                expect("shipped Hey Groky cutoff is 990 thousandths", m.probability_cutoff_milli == 990);
                 expect("shipped Hey Groky window is 5", m.sliding_window_size == 5);
                 expect("shipped Hey Groky arena is 32000", m.tensor_arena_size == 32000);
             }
@@ -133,7 +133,7 @@ int main(void)
             if (got > 0) {
                 expect("shipped hey_grok_bot.json parses", mww_manifest_parse(buf, n, &m));
                 expect("shipped Hey Grok Bot label is Hey Grok Bot", strcmp(m.wake_word, "Hey Grok Bot") == 0);
-                expect("shipped Hey Grok Bot cutoff stays 970 thousandths", m.probability_cutoff_milli == 970);
+                expect("shipped Hey Grok Bot cutoff is 990 thousandths", m.probability_cutoff_milli == 990);
             }
         }
     }
