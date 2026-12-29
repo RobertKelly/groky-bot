@@ -539,7 +539,7 @@ def run_harness(tag: str, main_dir: Path, name: str, source: str, extra: list[st
         src = tmp_path / f"{name}.c"
         src.write_text(source)
         exe = tmp_path / name
-        cmd = [gcc, "-Wall", "-Werror", "-Wno-unused-function", "-include", "sdkconfig.h",
+        cmd = [gcc, "-Wall", "-Werror", "-Wno-unused-function", "-include", "sdkconfig.h", "-pthread",
                "-I", str(stubs), "-I", str(main_dir), str(src), *[str(main_dir / e) for e in extra],
                "-o", str(exe)]
         build = subprocess.run(cmd, capture_output=True, text=True)
@@ -558,8 +558,8 @@ def run_harness(tag: str, main_dir: Path, name: str, source: str, extra: list[st
 
 
 def check_tree(tag: str, main_dir: Path) -> None:
-    run_harness(tag, main_dir, "state_machine_harness", SM_HARNESS, ["convo.c", "voice_turn.c"])
-    run_harness(tag, main_dir, "commands_harness", CMD_HARNESS, ["command_gate.c", "voice_turn.c"])
+    run_harness(tag, main_dir, "state_machine_harness", SM_HARNESS, ["convo.c", "voice_turn.c", "wake_hist.c"])
+    run_harness(tag, main_dir, "commands_harness", CMD_HARNESS, ["command_gate.c", "voice_turn.c", "wake_hist.c"])
 
 
 def main() -> None:

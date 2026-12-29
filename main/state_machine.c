@@ -20,6 +20,7 @@
 #include "ux_status.h"
 #include "voice_client.h"
 #include "voice_turn.h"
+#include "wake_hist.h"
 
 static const char *TAG = "state";
 
@@ -80,6 +81,7 @@ static void enter(groky_state_t next)
     s_state = next;
     if (next != GROKY_STATE_LISTENING) {
         s_convo.followup = 0;
+        wake_hist_followup_close();
     }
     ui_eyes_set_state(next);
     /* Mic audio goes upstream while listening and, in a conversation,
@@ -165,6 +167,7 @@ static void enter_followup(void)
 {
     convo_on_listen(&s_convo, true, esp_timer_get_time());
     enter(GROKY_STATE_LISTENING);
+    wake_hist_followup_open();
     arm_ms(followup_ms());
     ESP_LOGI(TAG, "follow-up window %d ms", followup_ms());
 }
@@ -181,6 +184,7 @@ static void wait_for_reply(void)
     if (convo_listen_while_owed(conversation_on(), tool, answer)) {
         convo_on_listen(&s_convo, true, esp_timer_get_time());
         enter(GROKY_STATE_LISTENING);
+        wake_hist_followup_open();
         arm_ms(followup_ms());
         ESP_LOGI(TAG, "listening while the Grok Bot answer is on its way");
         return;
@@ -240,6 +244,7 @@ static void on_event(const groky_event_t *evt)
             /* "hey grok" inside a follow-up window is a fresh turn. */
             convo_note_user_turn(&s_convo, esp_timer_get_time());
             convo_on_listen(&s_convo, false, esp_timer_get_time());
+            wake_hist_followup_close();
             voice_client_note_user_speech();
             arm_ms(followup_ms() > 8000 ? followup_ms() : 8000);
         }

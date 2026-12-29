@@ -207,9 +207,9 @@ def run_harness(main_dir: Path) -> None:
         src = tmp_path / "answer_wait_harness.c"
         src.write_text(HARNESS)
         exe = tmp_path / "answer_wait_harness"
-        cmd = [gcc, "-Wall", "-Werror", "-Wno-unused-function", "-include", "sdkconfig.h",
+        cmd = [gcc, "-Wall", "-Werror", "-Wno-unused-function", "-include", "sdkconfig.h", "-pthread",
                "-I", str(stubs), "-I", str(main_dir), str(src), str(main_dir / "convo.c"),
-               str(main_dir / "voice_turn.c"), "-o", str(exe)]
+               str(main_dir / "voice_turn.c"), str(main_dir / "wake_hist.c"), "-o", str(exe)]
         build = subprocess.run(cmd, capture_output=True, text=True)
         expect("answer wait harness builds", build.returncode == 0)
         if build.returncode != 0:

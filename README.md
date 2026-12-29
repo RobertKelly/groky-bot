@@ -356,7 +356,7 @@ Groky's HTTP server listens on port 80 (`CONFIG_GROKY_HTTP_PORT`).
 
 | Request | Auth | Result |
 | --- | --- | --- |
-| `GET /health` | none | `{"ok":true,"last_reset_reason":1,"uptime_s":12,"last_rollback":"","tailnet":"connecting","tailnet_attempts":1,"last_ota_error":"","ota":"idle","timing":{"trigger":"none","token_ms":0,"dns_ms":0,"tcp_ms":0,"tls_ms":0,"tls_resumed":0,"ws_ms":0,"update_ms":0,"ready_ms":0,"first_mic_ms":0,"first_play_ms":0},"playback":{"underruns":0,"ring_low_ms":0,"high_ms":0,"i2s_timeouts":0,"i2s_fails":0},"input_transport":"binary"}` |
+| `GET /health` | none | `{"ok":true,"last_reset_reason":1,"uptime_s":12,"last_rollback":"","tailnet":"connecting","tailnet_attempts":1,"last_ota_error":"","ota":"idle","timing":{"trigger":"none","token_ms":0,"dns_ms":0,"tcp_ms":0,"tls_ms":0,"tls_resumed":0,"ws_ms":0,"update_ms":0,"ready_ms":0,"first_mic_ms":0,"first_play_ms":0},"playback":{"underruns":0,"ring_low_ms":0,"high_ms":0,"i2s_timeouts":0,"i2s_fails":0},"input_transport":"binary","wakes":[]}` |
 | `GET /version` | admin | `{"version","git_sha","build_time","partition","pending_verify","last_rollback"}` |
 | `POST /speak` (JSON) | admin or `speak_token` | `{"text":"GROKY_SAY: ..."}`, optional `kind`, `cue`. 202 queued |
 | `POST /speak` (PCM) | admin or `speak_token` | PCM16 mono 16 kHz, played locally. 200 |

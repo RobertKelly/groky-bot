@@ -31,6 +31,7 @@
 
 #include "groky.h"
 #include "event_bus.h"
+#include "wake_hist.h"
 #include "face_player.h"
 #include "key_setup.h"
 #include "key_store.h"
@@ -145,6 +146,7 @@ static int cmd_wake(int argc, char **argv)
 {
     (void)argc;
     (void)argv;
+    wake_hist_add(WAKE_HIST_OTHER, NULL, 0, 0, 0, 0);
     event_bus_post(GROKY_EVT_WAKE, 0, NULL);
     printf("wake posted\n");
     return 0;

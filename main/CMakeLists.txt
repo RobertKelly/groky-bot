@@ -59,6 +59,7 @@ idf_component_register(
         "app_main.c"
         "reset_reason.c"
         "health_json.c"
+        "wake_hist.c"
         "version_json.c"
         "groky_nvs_copy.c"
         "event_bus.c"

@@ -86,7 +86,7 @@ static void apply_cue(const cJSON *root);
 
 static esp_err_t health_get(httpd_req_t *req)
 {
-    char body[768];
+    char body[HEALTH_JSON_MAX];
     voice_timing_snap_t timing;
     audio_playback_stats_t play;
     health_voice_t voice;
