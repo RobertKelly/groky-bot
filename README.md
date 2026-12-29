@@ -242,7 +242,7 @@ The bot writes `GROKY_SETUP_TOKEN` from its vault with `keysetup set <token>`. S
 - Waveshare ESP32-P4-WIFI6-Touch-LCD-4C, with Wi-Fi 6 from the onboard ESP32-C6. The 3.4C sibling uses the same radios, codecs and pins, with an 800×800 panel.
 - ES8311 codec and the onboard NS4150B amplifier, enabled on GPIO53.
 - Mic 1 and the ES7210 MIC3 speaker loopback through a one-mic AFE, with voice-communication high-performance echo cancellation, `VAD_MODE_0`, and WebRTC NS off. The loopback runs at 0 dB PGA so it does not clip.
-- Self-trained microWakeWord models for "Hey Groky" and "Hey Grok Bot", with optional "Hey Grok". See [docs/WAKE_WORD.md](docs/WAKE_WORD.md).
+- Self-trained microWakeWord models for "Hey Groky" and "Hey Grok Bot", with optional "Hey Grok". Both shipped manifests use `probability_cutoff` 0.99. See [docs/WAKE_WORD.md](docs/WAKE_WORD.md).
 - Core speaker: Shutao 8 ohm 5 W kit driver on the PH2.0 header. Optional upgrade: Dayton Audio ND65-4 in the Rev 11 sealed cup.
 
 ## Features
@@ -298,7 +298,7 @@ The ask body:
 
 A tool that cannot run (no keys, no tailnet, clock not set) gets a short spoken failure line. Nothing is retried another way. Home control is not offered. An `ask_grok_bot` that only cancels or lists timers is answered on Groky.
 
-**Wake word.** "Hey Groky" and "Hey Grok Bot" wake Groky. microWakeWord runs `assets/wake/hey_groky.tflite` and `assets/wake/hey_grok_bot.tflite` side by side, plus optional `hey_grok`. Each model reads `probability_cutoff`, `sliding_window_size`, `tensor_arena_size`, and `wake_word` from its JSON manifest. They run on the AFE output (after echo cancellation) every 30 ms. A wake needs the sliding-window average of one model's scores above that model's manifest cutoff, with a shared 2 s cooldown. MultiNet7 stays loaded for the offline commands. Details, the swap procedure, and the MIT License for those models are in [docs/WAKE_WORD.md](docs/WAKE_WORD.md).
+**Wake word.** "Hey Groky" and "Hey Grok Bot" wake Groky. microWakeWord runs `assets/wake/hey_groky.tflite` and `assets/wake/hey_grok_bot.tflite` side by side, plus optional `hey_grok`. Each model reads `probability_cutoff`, `sliding_window_size`, `tensor_arena_size`, and `wake_word` from its JSON manifest. The shipped `hey_groky` and `hey_grok_bot` cutoffs are both 0.99. They run on the AFE output (after echo cancellation) every 30 ms. A wake needs the sliding-window average of one model's scores above that model's manifest cutoff, with a shared 2 s cooldown. MultiNet7 stays loaded for the offline commands. Details, the swap procedure, and the MIT License for those models are in [docs/WAKE_WORD.md](docs/WAKE_WORD.md).
 
 **Offline commands** (MultiNet7, handled on Groky): "stop", "stop talking", "volume up", "volume down", "mute", "unmute", "cancel the timer", "go to sleep", and "set a timer for one minute" up to "ten minutes". "Stop" only counts while Groky is speaking or in a follow-up window.
 
@@ -582,7 +582,7 @@ idf.py set-target esp32p4
 
 Sounds live in LittleFS and fall back to copies built into the app. Regenerate them with `python3 tools/build_storage.py`.
 
-The trained `hey_groky` and `hey_grok_bot` pairs are in `assets/wake/`. An optional `hey_grok` pair can be added later. Host tests still run if those files are absent. `idf.py build` stops if a required pair is missing or a manifest does not match its `.tflite`. See [docs/WAKE_WORD.md](docs/WAKE_WORD.md).
+The trained `hey_groky` and `hey_grok_bot` pairs are in `assets/wake/`. Both shipped manifests use `probability_cutoff` 0.99. An optional `hey_grok` pair can be added later. Host tests still run if those files are absent. `idf.py build` stops if a required pair is missing or a manifest does not match its `.tflite`. See [docs/WAKE_WORD.md](docs/WAKE_WORD.md).
 
 ### OTA
 
