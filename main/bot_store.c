@@ -418,7 +418,7 @@ int bot_store_replace(const char *json, size_t len, char *answer, size_t cap)
 
 int bot_store_status(const char *id, const char *json, size_t len, char *answer, size_t cap)
 {
-    char text[BOT_SNAPSHOT_MAX];
+    char *text;
     int64_t epoch = 0;
     int n;
     if (!lock()) {
@@ -432,7 +432,13 @@ int bot_store_status(const char *id, const char *json, size_t len, char *answer,
         unlock();
         return 404;
     }
-    if (bot_registry_parse_status(json, len, text, sizeof(text), &epoch) != 0) {
+    text = psram(BOT_SNAPSHOT_MAX);
+    if (text == NULL) {
+        unlock();
+        return 503;
+    }
+    if (bot_registry_parse_status(json, len, text, BOT_SNAPSHOT_MAX, &epoch) != 0) {
+        free(text);
         unlock();
         return 400;
     }
@@ -440,9 +446,11 @@ int bot_store_status(const char *id, const char *json, size_t len, char *answer,
         epoch = now_epoch();
     }
     if (!bot_registry_update_status(s_reg, id, text, epoch) || !save_locked()) {
+        free(text);
         unlock();
         return 500;
     }
+    free(text);
     n = bot_registry_get_json(s_reg, answer, cap);
     unlock();
     return n > 0 ? 200 : 500;
@@ -531,6 +539,54 @@ const char *bot_store_selected_name(void)
     snprintf(name, sizeof(name), "%s", bot_registry_selected(s_reg)->name);
     unlock();
     return name;
+}
+
+int bot_store_selected_index(void)
+{
+    int index;
+    if (!lock()) {
+        return 0;
+    }
+    if (!ensure_locked()) {
+        unlock();
+        return 0;
+    }
+    index = s_reg->selected;
+    unlock();
+    return index;
+}
+
+bool bot_store_selected_has_avatar(void)
+{
+    bool has;
+    if (!lock()) {
+        return false;
+    }
+    if (!ensure_locked()) {
+        unlock();
+        return false;
+    }
+    has = bot_registry_selected(s_reg)->has_avatar;
+    unlock();
+    return has;
+}
+
+bool bot_store_copy_name(int index, char *out, size_t cap)
+{
+    bool ok = false;
+    if (out == NULL || cap == 0 || !lock()) {
+        return false;
+    }
+    if (!ensure_locked()) {
+        unlock();
+        return false;
+    }
+    if (index >= 0 && index < s_reg->count) {
+        snprintf(out, cap, "%s", s_reg->bots[index].name);
+        ok = true;
+    }
+    unlock();
+    return ok;
 }
 
 const char *bot_store_webhook_bot(void)

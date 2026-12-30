@@ -10,6 +10,8 @@
 #include "voice_client.h"
 
 static bot_picker_t s_picker;
+static bot_face_seen_t s_seen;
+static lv_obj_t *s_scr;
 static lv_obj_t *s_root;
 static lv_obj_t *s_name;
 static lv_obj_t *s_face;
@@ -18,7 +20,9 @@ static lv_obj_t *s_ring[BOT_REG_MAX];
 static lv_image_dsc_t s_face_dsc;
 static lv_image_dsc_t s_ring_dsc[BOT_REG_MAX];
 static bool s_ui;
-static int s_seen_sel = -1;
+static int s_pulse_bucket = -1;
+static char s_label_text[BOT_NAME_MAX];
+static char s_ring_name[BOT_NAME_MAX];
 
 static void fill_dsc(lv_image_dsc_t *dsc, const uint16_t *px, int n)
 {
@@ -32,13 +36,28 @@ static void fill_dsc(lv_image_dsc_t *dsc, const uint16_t *px, int n)
     dsc->data = (const uint8_t *)px;
 }
 
-static void ensure_ui(void)
+static void set_hidden(lv_obj_t *obj, bool hidden)
 {
-    lv_obj_t *scr;
-    if (s_ui) {
+    if (obj == NULL) {
         return;
     }
-    scr = lv_screen_active();
+    if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN) == hidden) {
+        return;
+    }
+    if (hidden) {
+        lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void bot_picker_ui_init(void *screen)
+{
+    lv_obj_t *scr = (lv_obj_t *)screen;
+    if (s_ui || scr == NULL) {
+        return;
+    }
+    s_scr = scr;
     s_root = lv_obj_create(scr);
     lv_obj_remove_style_all(s_root);
     lv_obj_set_size(s_root, GROKY_PANEL_PX, GROKY_PANEL_PX);
@@ -69,26 +88,36 @@ static void ensure_ui(void)
     lv_obj_add_flag(s_label, LV_OBJ_FLAG_HIDDEN);
 
     bot_picker_init(&s_picker);
+    bot_face_seen_init(&s_seen);
+    s_label_text[0] = '\0';
+    s_ring_name[0] = '\0';
     s_ui = true;
+}
+
+static void hide_overlay(void)
+{
+    set_hidden(s_face, true);
+    set_hidden(s_label, true);
+    s_pulse_bucket = -1;
 }
 
 static void paint_ring(void)
 {
     int count = bot_store_count();
     int highlight = s_picker.highlight;
-    bot_entry_t bot;
+    char name[BOT_NAME_MAX];
     for (int i = 0; i < BOT_REG_MAX; i++) {
         int x = 0;
         int y = 0;
         int px = 0;
         const uint16_t *pix;
         if (i >= count) {
-            lv_obj_add_flag(s_ring[i], LV_OBJ_FLAG_HIDDEN);
+            set_hidden(s_ring[i], true);
             continue;
         }
         pix = bot_store_ring_pixels(i, &px);
         if (pix == NULL || px <= 0) {
-            lv_obj_add_flag(s_ring[i], LV_OBJ_FLAG_HIDDEN);
+            set_hidden(s_ring[i], true);
             continue;
         }
         fill_dsc(&s_ring_dsc[i], pix, px);
@@ -97,11 +126,39 @@ static void paint_ring(void)
         lv_obj_set_pos(s_ring[i], x - px / 2, y - px / 2);
         lv_obj_set_style_outline_width(s_ring[i], i == highlight ? GROKY_PX(4) : 0, 0);
         lv_obj_set_style_outline_color(s_ring[i], lv_color_hex(0xF4F1EA), 0);
-        lv_obj_remove_flag(s_ring[i], LV_OBJ_FLAG_HIDDEN);
+        set_hidden(s_ring[i], false);
     }
-    if (bot_store_copy_entry(highlight, &bot)) {
-        lv_label_set_text(s_name, bot.name);
+    if (bot_store_copy_name(highlight, name, sizeof(name)) && strcmp(s_ring_name, name) != 0) {
+        snprintf(s_ring_name, sizeof(s_ring_name), "%s", name);
+        lv_label_set_text(s_name, s_ring_name);
     }
+}
+
+static void paint_face(int voice_state)
+{
+    int px = 0;
+    const uint16_t *pix = bot_store_face_pixels(&px);
+    const char *name = bot_store_selected_name();
+    bool pulse = bot_store_selected_has_avatar() && (voice_state == 1 || voice_state == 2 || voice_state == 3);
+    int bucket = 0;
+    if (pix != NULL && px > 0) {
+        fill_dsc(&s_face_dsc, pix, px);
+        lv_image_set_src(s_face, &s_face_dsc);
+        lv_image_cache_drop(&s_face_dsc);
+        set_hidden(s_face, false);
+        if (pulse) {
+            bucket = ((esp_timer_get_time() / 1000) % 1200) < 600 ? 0 : 1;
+        }
+        if (s_pulse_bucket != bucket) {
+            lv_obj_set_style_opa(s_face, bucket == 0 ? LV_OPA_COVER : LV_OPA_70, 0);
+            s_pulse_bucket = bucket;
+        }
+    }
+    if (name != NULL && strcmp(s_label_text, name) != 0) {
+        snprintf(s_label_text, sizeof(s_label_text), "%s", name);
+        lv_label_set_text(s_label, s_label_text);
+    }
+    set_hidden(s_label, false);
 }
 
 bool bot_picker_ui_open_now(void)
@@ -111,41 +168,38 @@ bool bot_picker_ui_open_now(void)
 
 void bot_picker_ui_open(void)
 {
-    bot_registry_t snap;
-    ensure_ui();
-    bot_registry_init(&snap);
-    snap.count = bot_store_count();
-    snap.selected = 0;
-    for (int i = 0; i < snap.count; i++) {
-        bot_entry_t e;
-        if (bot_store_copy_entry(i, &e) && strcmp(e.id, bot_store_selected_id()) == 0) {
-            snap.selected = i;
-        }
+    int count;
+    int selected;
+    if (!s_ui) {
+        bot_picker_ui_init(s_scr != NULL ? s_scr : lv_screen_active());
     }
-    (void)bot_picker_open(&s_picker, &snap, 0);
-    lv_obj_remove_flag(s_root, LV_OBJ_FLAG_HIDDEN);
+    count = bot_store_count();
+    selected = bot_store_selected_index();
+    (void)bot_picker_open_at(&s_picker, count, selected, 0);
+    set_hidden(s_root, false);
+    hide_overlay();
     paint_ring();
+    (void)bot_face_seen_update(&s_seen, BOT_FACE_PICKER, selected, s_picker.highlight, count, 0, false);
 }
 
 void bot_picker_ui_close(void)
 {
     bot_picker_close(&s_picker);
-    if (s_root != NULL) {
-        lv_obj_add_flag(s_root, LV_OBJ_FLAG_HIDDEN);
-    }
+    set_hidden(s_root, true);
 }
 
 void bot_picker_ui_encoder(int delta, bool pressed)
 {
-    bot_registry_t snap;
+    int count;
     if (!bot_picker_is_open(&s_picker)) {
         return;
     }
-    bot_registry_init(&snap);
-    snap.count = bot_store_count();
+    count = bot_store_count();
     if (delta != 0) {
-        bot_picker_rotate(&s_picker, &snap, delta, 0);
+        bot_picker_rotate_n(&s_picker, count, delta, 0);
         paint_ring();
+        (void)bot_face_seen_update(&s_seen, BOT_FACE_PICKER, bot_store_selected_index(), s_picker.highlight, count, 0,
+                                   false);
     }
     if (pressed) {
         (void)bot_store_select_index(s_picker.highlight);
@@ -156,7 +210,11 @@ void bot_picker_ui_encoder(int delta, bool pressed)
 
 void bot_picker_ui_tick(int64_t now_ms, bool down, int x, int y, bool released, int dx, int dy, bool tap)
 {
-    ensure_ui();
+    int paint;
+    int count;
+    if (!s_ui) {
+        return;
+    }
     if (!bot_picker_is_open(&s_picker)) {
         return;
     }
@@ -183,47 +241,47 @@ void bot_picker_ui_tick(int64_t now_ms, bool down, int x, int y, bool released, 
         bot_picker_ui_close();
         return;
     }
-    paint_ring();
+    count = bot_store_count();
+    paint = bot_face_seen_update(&s_seen, BOT_FACE_PICKER, bot_store_selected_index(), s_picker.highlight, count, 0,
+                                 bot_store_take_dirty());
+    if ((paint & BOT_PAINT_RING) != 0) {
+        paint_ring();
+    }
 }
 
 void bot_face_ui_tick(int voice_state)
 {
-    int px = 0;
-    const uint16_t *pix;
-    const char *name;
+    int mode;
     int sel;
-    ensure_ui();
-    if (bot_picker_is_open(&s_picker) || bot_store_is_groky()) {
-        lv_obj_add_flag(s_face, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(s_label, LV_OBJ_FLAG_HIDDEN);
-        s_seen_sel = -1;
+    int paint;
+    bool dirty;
+    if (!s_ui) {
         return;
     }
-    pix = bot_store_face_pixels(&px);
-    name = bot_store_selected_name();
-    sel = 0;
-    for (int i = 0; i < bot_store_count(); i++) {
-        bot_entry_t e;
-        if (bot_store_copy_entry(i, &e) && strcmp(e.id, bot_store_selected_id()) == 0) {
-            sel = i;
-            break;
+    if (bot_picker_is_open(&s_picker)) {
+        hide_overlay();
+        return;
+    }
+    if (bot_store_is_groky()) {
+        paint = bot_face_seen_update(&s_seen, BOT_FACE_GROKY, 0, 0, bot_store_count(), voice_state, false);
+        if ((paint & BOT_PAINT_HIDE) != 0) {
+            hide_overlay();
+        }
+        return;
+    }
+    sel = bot_store_selected_index();
+    dirty = bot_store_take_dirty();
+    mode = BOT_FACE_BOT;
+    paint = bot_face_seen_update(&s_seen, mode, sel, 0, bot_store_count(), voice_state, dirty);
+    if ((paint & BOT_PAINT_FACE) != 0) {
+        paint_face(voice_state);
+        return;
+    }
+    if (bot_store_selected_has_avatar() && (voice_state == 1 || voice_state == 2 || voice_state == 3)) {
+        int bucket = ((esp_timer_get_time() / 1000) % 1200) < 600 ? 0 : 1;
+        if (s_pulse_bucket != bucket) {
+            lv_obj_set_style_opa(s_face, bucket == 0 ? LV_OPA_COVER : LV_OPA_70, 0);
+            s_pulse_bucket = bucket;
         }
     }
-    if (pix != NULL && px > 0) {
-        if (bot_store_take_dirty() || s_seen_sel != sel) {
-            fill_dsc(&s_face_dsc, pix, px);
-            lv_image_set_src(s_face, &s_face_dsc);
-            lv_image_cache_drop(&s_face_dsc);
-            s_seen_sel = sel;
-        }
-        lv_obj_remove_flag(s_face, LV_OBJ_FLAG_HIDDEN);
-        if (voice_state == 1 || voice_state == 2 || voice_state == 3) {
-            int64_t phase = (esp_timer_get_time() / 1000) % 1200;
-            lv_obj_set_style_opa(s_face, phase < 600 ? LV_OPA_COVER : LV_OPA_70, 0);
-        } else {
-            lv_obj_set_style_opa(s_face, LV_OPA_COVER, 0);
-        }
-    }
-    lv_label_set_text(s_label, name);
-    lv_obj_remove_flag(s_label, LV_OBJ_FLAG_HIDDEN);
 }

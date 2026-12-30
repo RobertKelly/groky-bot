@@ -2,10 +2,28 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "groky_panel.h"
 #include "tool_plan.h"
+
+#if defined(ESP_PLATFORM)
+#include "esp_heap_caps.h"
+#endif
+
+#define BOT_JSON_DEPTH 8
+
+static void *bot_scratch(size_t n)
+{
+#if defined(ESP_PLATFORM)
+    void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (p != NULL) {
+        return p;
+    }
+#endif
+    return malloc(n);
+}
 
 static const bot_entry_t k_groky = {
     .id = BOT_GROKY_ID,
@@ -500,11 +518,11 @@ static bool js_int64(js_t *j, int64_t *out)
     return true;
 }
 
-static bool js_skip_value(js_t *j);
+static bool js_skip_value(js_t *j, int depth);
 
-static bool js_skip_object(js_t *j)
+static bool js_skip_object(js_t *j, int depth)
 {
-    if (!js_eat(j, '{')) {
+    if (depth > BOT_JSON_DEPTH || !js_eat(j, '{')) {
         return false;
     }
     js_skip(j);
@@ -512,7 +530,7 @@ static bool js_skip_object(js_t *j)
         return true;
     }
     for (;;) {
-        if (!js_string(j, NULL, 0) || !js_eat(j, ':') || !js_skip_value(j)) {
+        if (!js_string(j, NULL, 0) || !js_eat(j, ':') || !js_skip_value(j, depth)) {
             return false;
         }
         js_skip(j);
@@ -525,9 +543,9 @@ static bool js_skip_object(js_t *j)
     }
 }
 
-static bool js_skip_array(js_t *j)
+static bool js_skip_array(js_t *j, int depth)
 {
-    if (!js_eat(j, '[')) {
+    if (depth > BOT_JSON_DEPTH || !js_eat(j, '[')) {
         return false;
     }
     js_skip(j);
@@ -535,7 +553,7 @@ static bool js_skip_array(js_t *j)
         return true;
     }
     for (;;) {
-        if (!js_skip_value(j)) {
+        if (!js_skip_value(j, depth)) {
             return false;
         }
         js_skip(j);
@@ -548,7 +566,7 @@ static bool js_skip_array(js_t *j)
     }
 }
 
-static bool js_skip_value(js_t *j)
+static bool js_skip_value(js_t *j, int depth)
 {
     js_skip(j);
     if (j->p >= j->end) {
@@ -558,10 +576,10 @@ static bool js_skip_value(js_t *j)
         return js_string(j, NULL, 0);
     }
     if (*j->p == '{') {
-        return js_skip_object(j);
+        return js_skip_object(j, depth + 1);
     }
     if (*j->p == '[') {
-        return js_skip_array(j);
+        return js_skip_array(j, depth + 1);
     }
     if (*j->p == '-' || (*j->p >= '0' && *j->p <= '9')) {
         return js_int64(j, NULL);
@@ -636,7 +654,7 @@ static bool parse_snapshot(js_t *j, bot_entry_t *bot)
             if (!js_int64(j, &bot->updated_epoch)) {
                 return false;
             }
-        } else if (!js_skip_value(j)) {
+        } else if (!js_skip_value(j, 1)) {
             return false;
         }
         js_skip(j);
@@ -692,7 +710,7 @@ static bool parse_bot(js_t *j, bot_entry_t *bot)
             if (!js_string(j, bot->avatar_sha256, sizeof(bot->avatar_sha256))) {
                 return false;
             }
-        } else if (!js_skip_value(j)) {
+        } else if (!js_skip_value(j, 1)) {
             return false;
         }
         js_skip(j);
@@ -709,40 +727,48 @@ static bool parse_bot(js_t *j, bot_entry_t *bot)
 int bot_registry_parse_list(bot_registry_t *reg, const char *json, size_t len)
 {
     js_t j;
-    bot_registry_t next;
+    bot_registry_t *next;
+    bot_entry_t *bot;
     char selected_id[BOT_ID_MAX];
-    if (reg == NULL || json == NULL || len == 0 || len >= BOT_LIST_JSON_MAX) {
+    int rc = -1;
+    if (reg == NULL || json == NULL || len == 0 || len >= BOT_GET_JSON_MAX) {
+        return -1;
+    }
+    next = bot_scratch(sizeof(*next));
+    bot = bot_scratch(sizeof(*bot));
+    if (next == NULL || bot == NULL) {
+        free(next);
+        free(bot);
         return -1;
     }
     snprintf(selected_id, sizeof(selected_id), "%s", bot_registry_selected(reg)->id);
-    bot_registry_init(&next);
+    bot_registry_init(next);
     j.p = json;
     j.end = json + len;
     if (!js_eat(&j, '[')) {
-        return -1;
+        goto done;
     }
     js_skip(&j);
     if (!js_eat(&j, ']')) {
         for (;;) {
-            bot_entry_t bot;
-            if (!parse_bot(&j, &bot)) {
-                return -1;
+            if (!parse_bot(&j, bot)) {
+                goto done;
             }
-            if (strcmp(bot.id, BOT_GROKY_ID) != 0) {
-                if (next.count >= BOT_REG_MAX) {
-                    return -1;
+            if (strcmp(bot->id, BOT_GROKY_ID) != 0) {
+                if (next->count >= BOT_REG_MAX) {
+                    goto done;
                 }
-                if (bot_registry_find(&next, bot.id) >= 0) {
-                    return -1;
+                if (bot_registry_find(next, bot->id) >= 0) {
+                    goto done;
                 }
-                next.bots[next.count++] = bot;
+                next->bots[next->count++] = *bot;
             }
             js_skip(&j);
             if (js_eat(&j, ']')) {
                 break;
             }
             if (!js_eat(&j, ',')) {
-                return -1;
+                goto done;
             }
         }
     }
@@ -752,16 +778,20 @@ int bot_registry_parse_list(bot_registry_t *reg, const char *json, size_t len)
         js_skip(&j);
     }
     if (j.p != j.end) {
-        return -1;
+        goto done;
     }
-    next.selected = bot_registry_find(&next, selected_id);
-    if (next.selected < 0) {
-        next.selected = 0;
+    next->selected = bot_registry_find(next, selected_id);
+    if (next->selected < 0) {
+        next->selected = 0;
     }
-    next.last_talk_ms = reg->last_talk_ms;
-    *reg = next;
+    next->last_talk_ms = reg->last_talk_ms;
+    *reg = *next;
     ensure_groky(reg);
-    return 0;
+    rc = 0;
+done:
+    free(next);
+    free(bot);
+    return rc;
 }
 
 int bot_registry_parse_saved(bot_registry_t *reg, const char *json, size_t len)
@@ -823,19 +853,43 @@ int bot_registry_parse_status(const char *json, size_t len, char *text, size_t t
                 *updated_epoch = epoch;
             }
         } else if (strcmp(key, "snapshot") == 0) {
-            bot_entry_t tmp;
-            memset(&tmp, 0, sizeof(tmp));
-            if (!parse_snapshot(&j, &tmp)) {
-                return -1;
-            }
-            if (!copy_fit(text, text_cap, tmp.snapshot)) {
+            if (!js_eat(&j, '{')) {
                 return -1;
             }
             have_text = true;
-            if (updated_epoch != NULL) {
-                *updated_epoch = tmp.updated_epoch;
+            js_skip(&j);
+            if (!js_eat(&j, '}')) {
+                for (;;) {
+                    char snap_key[24];
+                    if (!js_string(&j, snap_key, sizeof(snap_key)) || !js_eat(&j, ':')) {
+                        return -1;
+                    }
+                    if (strcmp(snap_key, "text") == 0) {
+                        if (!js_string(&j, text, text_cap)) {
+                            return -1;
+                        }
+                        have_text = true;
+                    } else if (strcmp(snap_key, "updated_epoch") == 0) {
+                        int64_t epoch = 0;
+                        if (!js_int64(&j, &epoch)) {
+                            return -1;
+                        }
+                        if (updated_epoch != NULL) {
+                            *updated_epoch = epoch;
+                        }
+                    } else if (!js_skip_value(&j, 1)) {
+                        return -1;
+                    }
+                    js_skip(&j);
+                    if (js_eat(&j, '}')) {
+                        break;
+                    }
+                    if (!js_eat(&j, ',')) {
+                        return -1;
+                    }
+                }
             }
-        } else if (!js_skip_value(&j)) {
+        } else if (!js_skip_value(&j, 1)) {
             return -1;
         }
         js_skip(&j);
@@ -1012,15 +1066,26 @@ void bot_picker_init(bot_picker_t *picker)
     memset(picker, 0, sizeof(*picker));
 }
 
-bool bot_picker_open(bot_picker_t *picker, const bot_registry_t *reg, int64_t now_ms)
+bool bot_picker_open_at(bot_picker_t *picker, int count, int selected, int64_t now_ms)
 {
-    if (picker == NULL || reg == NULL || reg->count < 1) {
+    if (picker == NULL || count < 1) {
         return false;
     }
     picker->open = true;
-    picker->highlight = reg->selected;
+    picker->highlight = selected;
+    if (picker->highlight < 0 || picker->highlight >= count) {
+        picker->highlight = 0;
+    }
     picker->idle_ms = now_ms;
     return true;
+}
+
+bool bot_picker_open(bot_picker_t *picker, const bot_registry_t *reg, int64_t now_ms)
+{
+    if (reg == NULL) {
+        return false;
+    }
+    return bot_picker_open_at(picker, reg->count, reg->selected, now_ms);
 }
 
 void bot_picker_close(bot_picker_t *picker)
@@ -1054,18 +1119,67 @@ bool bot_picker_tick(bot_picker_t *picker, int64_t now_ms)
     return false;
 }
 
-void bot_picker_rotate(bot_picker_t *picker, const bot_registry_t *reg, int delta, int64_t now_ms)
+void bot_picker_rotate_n(bot_picker_t *picker, int count, int delta, int64_t now_ms)
 {
-    int n;
-    if (picker == NULL || reg == NULL || !picker->open || delta == 0 || reg->count < 1) {
+    if (picker == NULL || !picker->open || delta == 0 || count < 1) {
         return;
     }
-    n = reg->count;
-    picker->highlight = (picker->highlight + delta) % n;
+    picker->highlight = (picker->highlight + delta) % count;
     if (picker->highlight < 0) {
-        picker->highlight += n;
+        picker->highlight += count;
     }
     picker->idle_ms = now_ms;
+}
+
+void bot_picker_rotate(bot_picker_t *picker, const bot_registry_t *reg, int delta, int64_t now_ms)
+{
+    if (reg == NULL) {
+        return;
+    }
+    bot_picker_rotate_n(picker, reg->count, delta, now_ms);
+}
+
+void bot_face_seen_init(bot_face_seen_t *seen)
+{
+    if (seen == NULL) {
+        return;
+    }
+    seen->mode = -1;
+    seen->sel = -1;
+    seen->highlight = -1;
+    seen->count = -1;
+    seen->voice = -1;
+    seen->primed = false;
+}
+
+int bot_face_seen_update(bot_face_seen_t *seen, int mode, int sel, int highlight, int count, int voice,
+                         bool pixels_dirty)
+{
+    int paint = BOT_PAINT_NONE;
+    if (seen == NULL) {
+        return BOT_PAINT_NONE;
+    }
+    if (!seen->primed || seen->mode != mode) {
+        if (mode == BOT_FACE_GROKY) {
+            paint |= BOT_PAINT_HIDE;
+        } else if (mode == BOT_FACE_PICKER) {
+            paint |= BOT_PAINT_RING | BOT_PAINT_HIDE;
+        } else {
+            paint |= BOT_PAINT_FACE;
+        }
+    } else if (mode == BOT_FACE_PICKER &&
+               (seen->highlight != highlight || seen->count != count || pixels_dirty)) {
+        paint |= BOT_PAINT_RING;
+    } else if (mode == BOT_FACE_BOT && (seen->sel != sel || seen->voice != voice || pixels_dirty)) {
+        paint |= BOT_PAINT_FACE;
+    }
+    seen->mode = mode;
+    seen->sel = sel;
+    seen->highlight = highlight;
+    seen->count = count;
+    seen->voice = voice;
+    seen->primed = true;
+    return paint;
 }
 
 bool bot_picker_press(bot_picker_t *picker, bot_registry_t *reg, int64_t now_ms)

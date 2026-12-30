@@ -1,3 +1,4 @@
+#include "bot_avatar.h"
 #include "bot_registry.h"
 
 #include <stdio.h>
@@ -54,7 +55,7 @@ static void test_parse_and_limits(void)
                                   "[{\"id\":\"home-bot\",\"name\":\"Home\"},{\"id\":\"home-bot\",\"name\":\"Again\"}]",
                                   80) < 0);
     {
-        char big[BOT_LIST_JSON_MAX + 8];
+        char big[BOT_GET_JSON_MAX + 8];
         memset(big, 'x', sizeof(big));
         big[0] = '[';
         big[sizeof(big) - 2] = ']';
@@ -159,12 +160,128 @@ static void test_instructions(void)
     CHECK(!bot_registry_snapshot_stale(&reg.bots[1], 1700000000 + 10));
 }
 
+static void fill_repeat(char *out, size_t n, char c)
+{
+    memset(out, c, n);
+    out[n] = '\0';
+}
+
+static void test_max_list_and_status(void)
+{
+    bot_registry_t reg;
+    bot_registry_t before;
+    char json[BOT_LIST_JSON_MAX];
+    char saved[BOT_GET_JSON_MAX];
+    char id[BOT_ID_MAX];
+    char name[BOT_NAME_MAX];
+    char alias[BOT_ALIAS_LEN];
+    char persona[BOT_PERSONA_MAX];
+    char snapshot[BOT_SNAPSHOT_MAX];
+    char sha[BOT_SHA_HEX];
+    char text[BOT_SNAPSHOT_MAX];
+    char status[BOT_STATUS_JSON_MAX];
+    int64_t epoch = 0;
+    size_t used = 0;
+    int i;
+    int a;
+    bot_registry_init(&reg);
+    json[used++] = '[';
+    for (i = 0; i < BOT_REG_MAX - 1; i++) {
+        int n;
+        snprintf(id, sizeof(id), "bot-%02d-xxxxxxxxxxxxxxxxxxxxxxxxx", i);
+        CHECK(strlen(id) == 32);
+        fill_repeat(name, BOT_NAME_MAX - 1, (char)('A' + i));
+        fill_repeat(persona, BOT_PERSONA_MAX - 1, 'p');
+        fill_repeat(snapshot, BOT_SNAPSHOT_MAX - 1, 's');
+        fill_repeat(sha, BOT_SHA_HEX - 1, 'a');
+        n = snprintf(json + used, sizeof(json) - used,
+                     "%s{\"id\":\"%s\",\"name\":\"%s\",\"aliases\":[", i == 0 ? "" : ",", id, name);
+        CHECK(n > 0 && (size_t)n < sizeof(json) - used);
+        used += (size_t)n;
+        for (a = 0; a < BOT_ALIAS_MAX; a++) {
+            fill_repeat(alias, BOT_ALIAS_LEN - 1, (char)('a' + a));
+            n = snprintf(json + used, sizeof(json) - used, "%s\"%s\"", a == 0 ? "" : ",", alias);
+            CHECK(n > 0 && (size_t)n < sizeof(json) - used);
+            used += (size_t)n;
+        }
+        n = snprintf(json + used, sizeof(json) - used,
+                     "],\"persona\":\"%s\",\"snapshot\":{\"text\":\"%s\",\"updated_epoch\":1700000000},"
+                     "\"avatar_sha256\":\"%s\"}",
+                     persona, snapshot, sha);
+        CHECK(n > 0 && (size_t)n < sizeof(json) - used);
+        used += (size_t)n;
+    }
+    CHECK(used + 2 < sizeof(json));
+    json[used++] = ']';
+    json[used] = '\0';
+    CHECK(used < BOT_LIST_JSON_MAX);
+    CHECK(bot_registry_parse_list(&reg, json, used) == 0);
+    CHECK(reg.count == BOT_REG_MAX);
+    CHECK(strcmp(reg.bots[0].id, "groky") == 0);
+    CHECK(strlen(reg.bots[1].id) == 32);
+    CHECK(strlen(reg.bots[1].name) == BOT_NAME_MAX - 1);
+    CHECK(reg.bots[1].alias_count == BOT_ALIAS_MAX);
+    CHECK(strlen(reg.bots[1].aliases[0]) == BOT_ALIAS_LEN - 1);
+    CHECK(strlen(reg.bots[1].persona) == BOT_PERSONA_MAX - 1);
+    CHECK(strlen(reg.bots[1].snapshot) == BOT_SNAPSHOT_MAX - 1);
+    CHECK(strlen(reg.bots[BOT_REG_MAX - 1].id) == 32);
+    CHECK(bot_registry_get_json(&reg, saved, sizeof(saved)) > 0);
+    CHECK(bot_registry_parse_saved(&reg, saved, strlen(saved)) == 0);
+    CHECK(reg.count == BOT_REG_MAX);
+    CHECK(strlen(reg.bots[2].snapshot) == BOT_SNAPSHOT_MAX - 1);
+    before = reg;
+    CHECK(bot_registry_parse_list(&reg, "[{\"id\":\"bad id\",\"name\":\"Nope\"}]", 32) < 0);
+    CHECK(reg.count == before.count);
+    CHECK(strcmp(reg.bots[1].id, before.bots[1].id) == 0);
+    fill_repeat(snapshot, BOT_SNAPSHOT_MAX - 1, 't');
+    snprintf(status, sizeof(status), "{\"text\":\"%s\",\"updated_epoch\":1700009999}", snapshot);
+    CHECK(bot_registry_parse_status(status, strlen(status), text, sizeof(text), &epoch) == 0);
+    CHECK(strlen(text) == BOT_SNAPSHOT_MAX - 1);
+    CHECK(epoch == 1700009999);
+    CHECK(bot_registry_update_status(&reg, reg.bots[1].id, text, epoch));
+    CHECK(strcmp(reg.bots[1].snapshot, snapshot) == 0);
+    CHECK(reg.bots[1].updated_epoch == 1700009999);
+    CHECK(!bot_registry_update_status(&reg, "groky", text, epoch));
+}
+
+static void test_face_paint_on_change(void)
+{
+    bot_face_seen_t seen;
+    uint16_t a[16];
+    uint16_t b[16];
+    bot_face_seen_init(&seen);
+    CHECK(bot_face_seen_update(&seen, BOT_FACE_GROKY, 0, 0, 1, 0, false) == BOT_PAINT_HIDE);
+    CHECK(bot_face_seen_update(&seen, BOT_FACE_GROKY, 0, 0, 1, 0, false) == BOT_PAINT_NONE);
+    CHECK(bot_face_seen_update(&seen, BOT_FACE_GROKY, 0, 0, 1, 1, false) == BOT_PAINT_NONE);
+    CHECK(bot_face_seen_update(&seen, BOT_FACE_PICKER, 0, 0, 3, 0, false) == (BOT_PAINT_RING | BOT_PAINT_HIDE));
+    CHECK(bot_face_seen_update(&seen, BOT_FACE_PICKER, 0, 0, 3, 0, false) == BOT_PAINT_NONE);
+    CHECK(bot_face_seen_update(&seen, BOT_FACE_PICKER, 0, 1, 3, 0, false) == BOT_PAINT_RING);
+    CHECK(bot_face_seen_update(&seen, BOT_FACE_PICKER, 0, 1, 3, 0, false) == BOT_PAINT_NONE);
+    CHECK(bot_face_seen_update(&seen, BOT_FACE_BOT, 1, 0, 3, 0, false) == BOT_PAINT_FACE);
+    CHECK(bot_face_seen_update(&seen, BOT_FACE_BOT, 1, 0, 3, 0, false) == BOT_PAINT_NONE);
+    CHECK(bot_face_seen_update(&seen, BOT_FACE_BOT, 1, 0, 3, 2, false) == BOT_PAINT_FACE);
+    CHECK(bot_face_seen_update(&seen, BOT_FACE_GROKY, 0, 0, 3, 0, false) == BOT_PAINT_HIDE);
+    CHECK(bot_face_seen_update(&seen, BOT_FACE_GROKY, 0, 0, 3, 0, false) == BOT_PAINT_NONE);
+    CHECK(bot_avatar_rgb565(0x54, 0xB9, 0xA6) ==
+          (uint16_t)(((0x54u >> 3) << 11) | ((0xB9u >> 2) << 5) | (0xA6u >> 3)));
+    CHECK(bot_avatar_rgb565(0xFF, 0xFF, 0xFF) == 0xFFFF);
+    CHECK(bot_avatar_rgb565(0x00, 0x00, 0x00) == 0);
+    CHECK(bot_avatar_rgb565(0x00, 0xFF, 0xFF) == 0x07FF);
+    bot_avatar_placeholder(a, 4, 0x0000, 0x4A69, 'G');
+    bot_avatar_placeholder(b, 4, 0x0000, 0x4A69, 'G');
+    CHECK(memcmp(a, b, sizeof(a)) == 0);
+    CHECK(a[0] == 0x0000);
+    CHECK(a[10] == 0x4A69);
+}
+
 int main(void)
 {
     test_parse_and_limits();
     test_alias_matching();
     test_status_and_select_revert();
     test_instructions();
+    test_max_list_and_status();
+    test_face_paint_on_change();
     if (failures) {
         fprintf(stderr, "%d bot registry checks failed\n", failures);
         return 1;

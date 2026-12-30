@@ -30,7 +30,7 @@ static void *stbi_psram_realloc(void *p, size_t n)
 #include "stb_image.h"
 #pragma GCC diagnostic pop
 
-static uint16_t rgb565(unsigned r, unsigned g, unsigned b)
+uint16_t bot_avatar_rgb565(unsigned r, unsigned g, unsigned b)
 {
     return (uint16_t)(((r & 0xf8) << 8) | ((g & 0xfc) << 3) | (b >> 3));
 }
@@ -99,7 +99,7 @@ bool bot_avatar_decode(const uint8_t *src, size_t src_len, uint16_t *dst, int ds
         for (int x = 0; x < dst_px; x++) {
             int sx = x * w / dst_px;
             const unsigned char *p = rgb + ((sy * w + sx) * 3);
-            dst[y * dst_px + x] = rgb565(p[0], p[1], p[2]);
+            dst[y * dst_px + x] = bot_avatar_rgb565(p[0], p[1], p[2]);
         }
     }
     stbi_image_free(rgb);

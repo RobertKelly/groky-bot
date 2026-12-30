@@ -310,6 +310,19 @@ void crash_record_fill_identity(crash_record_t *r, const char *version, const ch
     }
 }
 
+void crash_record_boot_identity(crash_record_t *r)
+{
+    if (r == NULL) {
+        return;
+    }
+    if (r->version[0] == '\0') {
+        copy_text(r->version, sizeof(r->version), "unknown");
+    }
+    if (r->git_sha[0] == '\0') {
+        copy_text(r->git_sha, sizeof(r->git_sha), "unknown");
+    }
+}
+
 int crash_record_json(char *out, size_t cap, const crash_record_t *r)
 {
     int n;
@@ -602,14 +615,14 @@ void crash_store_boot(void)
             loaded.seq = prev_seq + 1;
         }
         fill_from_coredump(&loaded);
-        fill_identity_now(&loaded);
+        crash_record_boot_identity(&loaded);
         crash_record_seal(&loaded);
         have = crash_record_valid(&loaded);
         if (have) {
             s_rtc = loaded;
         }
     } else if (have) {
-        fill_identity_now(&loaded);
+        crash_record_boot_identity(&loaded);
         crash_record_seal(&loaded);
         s_rtc = loaded;
     }

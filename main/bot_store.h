@@ -21,6 +21,9 @@ int bot_store_avatar(const char *id, const uint8_t *data, size_t len, char *answ
 int bot_store_get_json(char *out, size_t cap);
 const char *bot_store_selected_id(void);
 const char *bot_store_selected_name(void);
+int bot_store_selected_index(void);
+bool bot_store_selected_has_avatar(void);
+bool bot_store_copy_name(int index, char *out, size_t cap);
 const char *bot_store_webhook_bot(void);
 bool bot_store_is_groky(void);
 void bot_store_note_talk(void);
@@ -34,6 +37,7 @@ const uint16_t *bot_store_face_pixels(int *px);
 const uint16_t *bot_store_ring_pixels(int index, int *px);
 bool bot_store_take_dirty(void);
 
+void bot_picker_ui_init(void *screen);
 bool bot_picker_ui_open_now(void);
 void bot_picker_ui_open(void);
 void bot_picker_ui_close(void);

@@ -1640,7 +1640,7 @@ static void add_bot_tools(cJSON *session)
 
 static void add_picker_tools(cJSON *session)
 {
-    char extra[BOT_INSTR_MAX];
+    char *extra;
     cJSON *tools;
     cJSON *ins;
     const char *base;
@@ -1665,23 +1665,34 @@ static void add_picker_tools(cJSON *session)
                       "Switch the live voice session back to Groky.",
                       "{\"type\":\"object\",\"properties\":{}}");
     }
-    if (bot_store_instructions(extra, sizeof(extra)) <= 0 || extra[0] == '\0') {
+    extra = heap_caps_malloc(BOT_INSTR_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (extra == NULL) {
+        extra = malloc(BOT_INSTR_MAX);
+    }
+    if (extra == NULL) {
+        return;
+    }
+    if (bot_store_instructions(extra, BOT_INSTR_MAX) <= 0 || extra[0] == '\0') {
+        free(extra);
         return;
     }
     ins = cJSON_GetObjectItemCaseSensitive(session, "instructions");
     base = cJSON_IsString(ins) && ins->valuestring != NULL ? ins->valuestring : "";
     if (strstr(base, extra) != NULL) {
+        free(extra);
         return;
     }
     n = strlen(base) + strlen(extra) + 1;
     merged = malloc(n);
     if (merged == NULL) {
+        free(extra);
         return;
     }
     snprintf(merged, n, "%s%s", base, extra);
     cJSON_DeleteItemFromObjectCaseSensitive(session, "instructions");
     cJSON_AddStringToObject(session, "instructions", merged);
     free(merged);
+    free(extra);
 }
 
 static char *tune_session_json(char *json)

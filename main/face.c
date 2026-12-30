@@ -708,6 +708,7 @@ void face_ui_init(void *screen)
     lv_obj_add_event_cb(scr, face_gesture_cb, LV_EVENT_GESTURE, NULL);
     face_player_apply_theme();
     face_ux_init(scr);
+    bot_picker_ui_init(scr);
     ESP_LOGI(TAG, "face ready, touch is polled (TP_INT is not wired)");
     cpu_watch_start();
 }

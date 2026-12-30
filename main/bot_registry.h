@@ -84,13 +84,36 @@ bool bot_registry_update_status(bot_registry_t *reg, const char *id, const char 
 bool bot_registry_set_avatar_sha(bot_registry_t *reg, const char *id, const char *sha_hex, bool has_avatar);
 const char *bot_registry_webhook_bot(const bot_registry_t *reg);
 
+#define BOT_FACE_GROKY 0
+#define BOT_FACE_PICKER 1
+#define BOT_FACE_BOT 2
+#define BOT_PAINT_NONE 0
+#define BOT_PAINT_HIDE 1
+#define BOT_PAINT_FACE 2
+#define BOT_PAINT_RING 4
+
+typedef struct {
+    int mode;
+    int sel;
+    int highlight;
+    int count;
+    int voice;
+    bool primed;
+} bot_face_seen_t;
+
+void bot_face_seen_init(bot_face_seen_t *seen);
+int bot_face_seen_update(bot_face_seen_t *seen, int mode, int sel, int highlight, int count, int voice,
+                         bool pixels_dirty);
+
 void bot_picker_init(bot_picker_t *picker);
 bool bot_picker_open(bot_picker_t *picker, const bot_registry_t *reg, int64_t now_ms);
+bool bot_picker_open_at(bot_picker_t *picker, int count, int selected, int64_t now_ms);
 void bot_picker_close(bot_picker_t *picker);
 bool bot_picker_is_open(const bot_picker_t *picker);
 void bot_picker_note(bot_picker_t *picker, int64_t now_ms);
 bool bot_picker_tick(bot_picker_t *picker, int64_t now_ms);
 void bot_picker_rotate(bot_picker_t *picker, const bot_registry_t *reg, int delta, int64_t now_ms);
+void bot_picker_rotate_n(bot_picker_t *picker, int count, int delta, int64_t now_ms);
 bool bot_picker_press(bot_picker_t *picker, bot_registry_t *reg, int64_t now_ms);
 bool bot_picker_tap_index(bot_picker_t *picker, bot_registry_t *reg, int index, int64_t now_ms);
 bool bot_picker_top_swipe(int y0, int dx, int dy);
