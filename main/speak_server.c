@@ -30,6 +30,7 @@
 #include "local_mode_esp.h"
 #include "local_notes_esp.h"
 #include "face.h"
+#include "face_render.h"
 #include "face_cue.h"
 #include "face_overlay.h"
 #include "grokbot_turns.h"
@@ -114,6 +115,7 @@ static esp_err_t health_get(httpd_req_t *req)
     voice.high_ms = play.high_samples * 1000u / GROKY_SAMPLE_RATE_HZ;
     voice.i2s_timeouts = play.i2s_timeouts;
     voice.i2s_fails = play.i2s_fails;
+    face_render_stats(&voice.render_ms, &voice.face_fps);
     voice.input_transport = voice_client_input_transport();
     voice.selected_bot = bot_store_selected_id();
     voice.last_session_error = voice_client_last_session_error();

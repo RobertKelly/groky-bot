@@ -4,6 +4,9 @@
 #include <string.h>
 
 #include "audio_pipeline.h"
+#include "bot_face_anim.h"
+#include "esp_heap_caps.h"
+#include "esp_timer.h"
 #include "face_level.h"
 #include "face_ux.h"
 #include "face_vec_view.h"
@@ -20,24 +23,32 @@ static lv_obj_t *s_dim;
 static lv_obj_t *s_name;
 static lv_obj_t *s_bg;
 static lv_obj_t *s_face;
-static lv_obj_t *s_glow;
-static lv_obj_t *s_think;
+static lv_obj_t *s_rim;
 static lv_obj_t *s_label;
 static lv_obj_t *s_slot[BOT_REG_MAX];
 static lv_obj_t *s_ring[BOT_REG_MAX];
 static lv_obj_t *s_halo[BOT_REG_MAX];
 static lv_image_dsc_t s_face_dsc;
+static lv_image_dsc_t s_rim_dsc;
 static lv_image_dsc_t s_ring_dsc[BOT_REG_MAX];
-static lv_timer_t *s_blink;
 static bool s_ui;
 static bool s_eyes_hidden;
 static bool s_face_live;
 static bool s_closing;
 static int s_voice = -1;
-static int s_speak_bucket = -1;
-static int s_listen_bucket = -1;
+static int s_rim_width = -1;
+static int s_rim_opa = -1;
+static int s_rim_think = -2;
 static int s_face_px;
 static int s_face_y;
+static int64_t s_rim_ms;
+static uint8_t *s_rim_cov;
+static uint8_t *s_rim_inset;
+static uint8_t *s_rim_px;
+static uint16_t *s_rim_deg;
+static uint32_t *s_rim_idx;
+static int s_rim_n;
+static int s_rim_size;
 static char s_label_text[BOT_NAME_MAX];
 static char s_ring_name[BOT_NAME_MAX];
 
@@ -73,26 +84,6 @@ static void anim_opa(void *var, int32_t v)
     lv_obj_set_style_opa((lv_obj_t *)var, (lv_opa_t)v, 0);
 }
 
-static void anim_scale(void *var, int32_t v)
-{
-    lv_image_set_scale((lv_obj_t *)var, (uint32_t)v);
-}
-
-static void anim_y(void *var, int32_t v)
-{
-    lv_obj_set_y((lv_obj_t *)var, v);
-}
-
-static void anim_border_opa(void *var, int32_t v)
-{
-    lv_obj_set_style_border_opa((lv_obj_t *)var, (lv_opa_t)v, 0);
-}
-
-static void anim_arc(void *var, int32_t v)
-{
-    lv_arc_set_rotation((lv_obj_t *)var, v);
-}
-
 static void start_anim(void *var, lv_anim_exec_xcb_t cb, int32_t from, int32_t to, uint32_t ms, uint32_t repeat,
                        lv_anim_completed_cb_t done)
 {
@@ -125,31 +116,43 @@ static void show_eyes(bool show)
     }
 }
 
+static void invalidate_rim(void)
+{
+    bot_face_band_t bands[4];
+    lv_display_t *disp;
+    int rim = BOT_FACE_RIM_MAX_PX + 4;
+    if (s_rim == NULL) {
+        return;
+    }
+    disp = lv_obj_get_display(s_rim);
+    if (disp == NULL || bot_face_rim_bands(GROKY_PANEL_PX, rim, bands) < 0) {
+        return;
+    }
+    for (int i = 0; i < 4; i++) {
+        lv_area_t area;
+        area.x1 = bands[i].x;
+        area.y1 = bands[i].y;
+        area.x2 = bands[i].x + bands[i].w - 1;
+        area.y2 = bands[i].y + bands[i].h - 1;
+        lv_obj_invalidate_area(s_rim, &area);
+    }
+}
+
 static void stop_face_motion(void)
 {
     if (s_face != NULL) {
-        lv_anim_delete(s_face, anim_scale);
-        lv_anim_delete(s_face, anim_y);
         lv_anim_delete(s_face, anim_opa);
-        lv_image_set_scale(s_face, LV_SCALE_NONE);
         lv_obj_set_style_opa(s_face, LV_OPA_COVER, 0);
         if (s_face_px > 0) {
             lv_obj_set_y(s_face, s_face_y);
         }
     }
-    if (s_glow != NULL) {
-        lv_anim_delete(s_glow, anim_border_opa);
-    }
-    if (s_think != NULL) {
-        lv_anim_delete(s_think, anim_arc);
-    }
-    if (s_blink != NULL) {
-        lv_timer_pause(s_blink);
-    }
     s_face_live = false;
     s_voice = -1;
-    s_speak_bucket = -1;
-    s_listen_bucket = -1;
+    s_rim_width = -1;
+    s_rim_opa = -1;
+    s_rim_think = -2;
+    s_rim_ms = 0;
 }
 
 static void hide_overlay(void)
@@ -157,8 +160,7 @@ static void hide_overlay(void)
     stop_face_motion();
     set_hidden(s_bg, true);
     set_hidden(s_face, true);
-    set_hidden(s_glow, true);
-    set_hidden(s_think, true);
+    set_hidden(s_rim, true);
     set_hidden(s_label, true);
     show_eyes(true);
 }
@@ -175,93 +177,60 @@ static void leave_overlay(void)
         hide_overlay();
         return;
     }
-    lv_anim_delete(s_face, anim_scale);
-    lv_anim_delete(s_face, anim_y);
     lv_anim_delete(s_face, anim_opa);
-    if (s_blink != NULL) {
-        lv_timer_pause(s_blink);
-    }
     s_face_live = false;
-    set_hidden(s_glow, true);
-    set_hidden(s_think, true);
+    set_hidden(s_rim, true);
     show_eyes(true);
-    start_anim(s_face, anim_opa, lv_obj_get_style_opa(s_face, 0), LV_OPA_TRANSP, 180, 0, leave_done);
-}
-
-static void blink_cb(lv_timer_t *timer)
-{
-    (void)timer;
-    if (!s_face_live || s_face == NULL || face_ux_reduced_motion()) {
-        return;
-    }
-    start_anim(s_face, anim_opa, LV_OPA_COVER, LV_OPA_70, 90, 1, NULL);
-}
-
-static void start_breathe(void)
-{
-    int lift = GROKY_PX(4);
-    if (s_face == NULL || face_ux_reduced_motion()) {
-        return;
-    }
-    start_anim(s_face, anim_scale, 251, 261, 2000, LV_ANIM_REPEAT_INFINITE, NULL);
-    start_anim(s_face, anim_y, s_face_y - lift, s_face_y + lift, 2000, LV_ANIM_REPEAT_INFINITE, NULL);
-    if (s_blink != NULL) {
-        lv_timer_resume(s_blink);
-    }
-}
-
-static void enter_done(lv_anim_t *a)
-{
-    (void)a;
-    start_breathe();
+    start_anim(s_face, anim_opa, lv_obj_get_style_opa(s_face, 0), LV_OPA_TRANSP, BOT_FACE_CROSSFADE_MS, 0, leave_done);
 }
 
 static void paint_voice(int voice_state)
 {
-    if (!s_face_live) {
+    int64_t now_ms;
+    unsigned level = 0;
+    int width;
+    int opa;
+    int think = -1;
+    uint32_t rgb = 0xF4F1EA;
+    if (!s_face_live || s_rim == NULL || s_rim_px == NULL || s_rim_n <= 0) {
+        return;
+    }
+    now_ms = esp_timer_get_time() / 1000;
+    if (face_ux_reduced_motion()) {
+        set_hidden(s_rim, true);
+        s_voice = voice_state;
+        return;
+    }
+    if (!bot_face_anim_due(now_ms, s_rim_ms) && s_voice == voice_state) {
         return;
     }
     if (voice_state == GROKY_STATE_LISTENING) {
-        unsigned level = face_level_mic_permille();
-        int bucket = (int)(level / 125);
-        set_hidden(s_think, true);
-        set_hidden(s_glow, false);
-        lv_obj_set_style_border_color(s_glow, lv_color_hex(0x7CFFB2), 0);
-        if (s_voice != voice_state) {
-            start_anim(s_glow, anim_border_opa, LV_OPA_30, LV_OPA_80, 700, LV_ANIM_REPEAT_INFINITE, NULL);
-        }
-        if (bucket != s_listen_bucket) {
-            lv_obj_set_style_border_width(s_glow, GROKY_PX(6 + bucket), 0);
-            s_listen_bucket = bucket;
-        }
-    } else if (voice_state == GROKY_STATE_THINKING) {
-        set_hidden(s_glow, true);
-        set_hidden(s_think, false);
-        lv_anim_delete(s_glow, anim_border_opa);
-        if (s_voice != voice_state) {
-            start_anim(s_think, anim_arc, 0, 360, 2400, LV_ANIM_REPEAT_INFINITE, NULL);
-        }
+        level = bot_face_level_listen(face_level_mic_permille());
+        rgb = 0x7CFFB2;
     } else if (voice_state == GROKY_STATE_SPEAKING) {
-        int rms = audio_pipeline_ref_rms();
-        int bucket = rms / 400;
-        if (bucket > 6) {
-            bucket = 6;
-        }
-        set_hidden(s_think, true);
-        set_hidden(s_glow, false);
-        lv_anim_delete(s_glow, anim_border_opa);
-        lv_obj_set_style_border_color(s_glow, lv_color_hex(0xFFD27A), 0);
-        if (bucket != s_speak_bucket || s_voice != voice_state) {
-            lv_obj_set_style_border_opa(s_glow, (lv_opa_t)(LV_OPA_30 + bucket * 10), 0);
-            lv_obj_set_style_border_width(s_glow, GROKY_PX(6 + bucket), 0);
-            s_speak_bucket = bucket;
-        }
-    } else {
-        set_hidden(s_glow, true);
-        set_hidden(s_think, true);
-        lv_anim_delete(s_glow, anim_border_opa);
-        lv_anim_delete(s_think, anim_arc);
+        level = bot_face_level_speak(audio_pipeline_ref_rms());
+        rgb = 0xFFD27A;
+    } else if (voice_state == GROKY_STATE_THINKING) {
+        think = bot_face_think_deg(now_ms);
+        rgb = 0x7AA2FF;
     }
+    width = bot_face_rim_width(voice_state, level);
+    opa = bot_face_rim_opa(voice_state, level, now_ms);
+    if (width == s_rim_width && opa == s_rim_opa && think == s_rim_think && s_voice == voice_state) {
+        s_rim_ms = now_ms;
+        return;
+    }
+    if (s_voice != voice_state) {
+        lv_obj_set_style_image_recolor(s_rim, lv_color_hex(rgb), 0);
+    }
+    bot_face_rim_paint(s_rim_px, s_rim_idx, s_rim_cov, s_rim_inset, s_rim_deg, s_rim_n, width, opa, think);
+    lv_image_cache_drop(&s_rim_dsc);
+    set_hidden(s_rim, false);
+    invalidate_rim();
+    s_rim_width = width;
+    s_rim_opa = opa;
+    s_rim_think = think;
+    s_rim_ms = now_ms;
     s_voice = voice_state;
 }
 
@@ -343,42 +312,47 @@ void bot_picker_ui_init(void *screen)
 
     s_face = lv_image_create(scr);
     style_slot_image(s_face);
+    lv_image_set_antialias(s_face, false);
     lv_obj_add_flag(s_face, LV_OBJ_FLAG_HIDDEN);
 
-    s_glow = lv_obj_create(scr);
-    lv_obj_remove_style_all(s_glow);
-    lv_obj_set_size(s_glow, GROKY_PANEL_PX - GROKY_PX(18), GROKY_PANEL_PX - GROKY_PX(18));
-    lv_obj_center(s_glow);
-    lv_obj_set_style_radius(s_glow, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_opa(s_glow, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(s_glow, GROKY_PX(8), 0);
-    lv_obj_set_style_border_color(s_glow, lv_color_hex(0xF4F1EA), 0);
-    lv_obj_set_style_border_opa(s_glow, LV_OPA_40, 0);
-    lv_obj_remove_flag(s_glow, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(s_glow, LV_OBJ_FLAG_HIDDEN);
-
-    s_think = lv_arc_create(scr);
-    lv_obj_set_size(s_think, GROKY_PANEL_PX - GROKY_PX(16), GROKY_PANEL_PX - GROKY_PX(16));
-    lv_obj_center(s_think);
-    lv_arc_set_bg_angles(s_think, 0, 360);
-    lv_arc_set_angles(s_think, 0, 72);
-    lv_obj_set_style_arc_width(s_think, GROKY_PX(6), LV_PART_MAIN);
-    lv_obj_set_style_arc_width(s_think, GROKY_PX(6), LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(s_think, lv_color_hex(0x243044), LV_PART_MAIN);
-    lv_obj_set_style_arc_color(s_think, lv_color_hex(0x7AA2FF), LV_PART_INDICATOR);
-    lv_obj_set_style_arc_opa(s_think, LV_OPA_40, LV_PART_MAIN);
-    lv_obj_remove_style(s_think, NULL, LV_PART_KNOB);
-    lv_obj_remove_flag(s_think, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(s_think, LV_OBJ_FLAG_HIDDEN);
+    s_rim_size = GROKY_PANEL_PX;
+    {
+        size_t bytes = (size_t)s_rim_size * (size_t)s_rim_size;
+        int cap = s_rim_size * BOT_FACE_RIM_MAX_PX * 6;
+        s_rim_cov = heap_caps_calloc(1, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        s_rim_px = heap_caps_calloc(1, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        s_rim_idx = heap_caps_malloc((size_t)cap * sizeof(uint32_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        s_rim_inset = heap_caps_malloc((size_t)cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        s_rim_deg = heap_caps_malloc((size_t)cap * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (s_rim_cov != NULL && s_rim_px != NULL && s_rim_idx != NULL && s_rim_inset != NULL && s_rim_deg != NULL) {
+            s_rim_n = bot_face_rim_build(s_rim_cov, s_rim_inset, s_rim_deg, s_rim_idx, cap, s_rim_size,
+                                         BOT_FACE_RIM_MAX_PX);
+        }
+    }
+    s_rim = lv_image_create(scr);
+    lv_obj_remove_flag(s_rim, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(s_rim, LV_OBJ_FLAG_SCROLLABLE);
+    if (s_rim_px != NULL && s_rim_n > 0) {
+        memset(&s_rim_dsc, 0, sizeof(s_rim_dsc));
+        s_rim_dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+        s_rim_dsc.header.cf = LV_COLOR_FORMAT_A8;
+        s_rim_dsc.header.w = (uint32_t)s_rim_size;
+        s_rim_dsc.header.h = (uint32_t)s_rim_size;
+        s_rim_dsc.header.stride = (uint32_t)s_rim_size;
+        s_rim_dsc.data_size = (uint32_t)s_rim_size * (uint32_t)s_rim_size;
+        s_rim_dsc.data = s_rim_px;
+        lv_image_set_src(s_rim, &s_rim_dsc);
+        lv_obj_set_style_image_recolor_opa(s_rim, LV_OPA_COVER, 0);
+        lv_obj_set_style_image_opa(s_rim, LV_OPA_COVER, 0);
+    }
+    lv_obj_center(s_rim);
+    lv_obj_add_flag(s_rim, LV_OBJ_FLAG_HIDDEN);
 
     s_label = lv_label_create(scr);
     lv_obj_set_style_text_color(s_label, lv_color_hex(0xF4F1EA), 0);
     lv_obj_set_style_text_font(s_label, &lv_font_montserrat_20, 0);
     lv_obj_align(s_label, LV_ALIGN_BOTTOM_MID, 0, GROKY_PX(-36));
     lv_obj_add_flag(s_label, LV_OBJ_FLAG_HIDDEN);
-
-    s_blink = lv_timer_create(blink_cb, 5200, NULL);
-    lv_timer_pause(s_blink);
 
     bot_picker_init(&s_picker);
     bot_face_seen_init(&s_seen);
@@ -437,7 +411,6 @@ static void paint_face(int voice_state)
         lv_image_set_src(s_face, &s_face_dsc);
         lv_image_cache_drop(&s_face_dsc);
         lv_obj_set_size(s_face, px, px);
-        lv_image_set_pivot(s_face, px / 2, px / 2);
         s_face_px = px;
         s_face_y = (GROKY_PANEL_PX - px) / 2;
         lv_obj_set_pos(s_face, (GROKY_PANEL_PX - px) / 2, s_face_y);
@@ -447,19 +420,15 @@ static void paint_face(int voice_state)
         s_face_live = true;
         if (face_ux_reduced_motion()) {
             lv_obj_set_style_opa(s_face, LV_OPA_COVER, 0);
-            lv_image_set_scale(s_face, LV_SCALE_NONE);
         } else {
             lv_obj_set_style_opa(s_face, LV_OPA_TRANSP, 0);
-            lv_image_set_scale(s_face, 230);
-            start_anim(s_face, anim_opa, LV_OPA_TRANSP, LV_OPA_COVER, 280, 0, NULL);
-            start_anim(s_face, anim_scale, 230, 256, 280, 0, enter_done);
+            start_anim(s_face, anim_opa, LV_OPA_TRANSP, LV_OPA_COVER, BOT_FACE_CROSSFADE_MS, 0, NULL);
         }
         paint_voice(voice_state);
     } else {
         set_hidden(s_bg, true);
         set_hidden(s_face, true);
-        set_hidden(s_glow, true);
-        set_hidden(s_think, true);
+        set_hidden(s_rim, true);
         show_eyes(true);
     }
     if (name != NULL && strcmp(s_label_text, name) != 0) {

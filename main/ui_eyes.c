@@ -14,6 +14,7 @@
 #include "event_bus.h"
 #include "face.h"
 #include "face_player.h"
+#include "face_render.h"
 #include "face_ux.h"
 #include "face_vec_view.h"
 #include "ota_update.h"
@@ -35,6 +36,19 @@ static ux_mailbox_t s_state_box;
 static atomic_bool s_pop_pending;
 /* GT911 touch_cnt from the last read; the LVGL indev carries one point. */
 static atomic_int s_touch_points;
+static int64_t s_refr_us;
+
+static void refr_cb(lv_event_t *event)
+{
+    lv_event_code_t code = lv_event_get_code(event);
+    if (code == LV_EVENT_REFR_START) {
+        s_refr_us = esp_timer_get_time();
+    } else if (code == LV_EVENT_REFR_READY && s_refr_us > 0) {
+        int ms = (int)((esp_timer_get_time() - s_refr_us) / 1000);
+        face_render_note(ms, esp_timer_get_time() / 1000);
+        s_refr_us = 0;
+    }
+}
 
 static void strip_chrome(lv_obj_t *obj)
 {
@@ -218,7 +232,7 @@ static void ui_task(void *arg)
         },
     };
     cfg.lv_adapter_cfg.task_core_id = 0;
-    cfg.lv_adapter_cfg.task_priority = 6;
+    cfg.lv_adapter_cfg.task_priority = 3;
     cfg.lv_adapter_cfg.task_stack_size = 12 * 1024;
     /* The adapter default minimum is 1 ms. At 100 Hz that is 0 ticks, so
      * ulTaskNotifyTake returns immediately and the LVGL task starves IDLE0.
@@ -234,6 +248,8 @@ static void ui_task(void *arg)
         return;
     }
     apply_orientation(disp);
+    lv_display_add_event_cb(disp, refr_cb, LV_EVENT_REFR_START, NULL);
+    lv_display_add_event_cb(disp, refr_cb, LV_EVENT_REFR_READY, NULL);
     hook_touch_count();
     bsp_display_brightness_set(80);
     void *fb0 = NULL;

@@ -175,6 +175,8 @@ idf_component_register(
         "face_overlay.c"
         "bot_registry.c"
         "bot_avatar.c"
+        "bot_face_anim.c"
+        "face_render.c"
         "bot_store.c"
         "bot_picker_ui.c"
     INCLUDE_DIRS "."

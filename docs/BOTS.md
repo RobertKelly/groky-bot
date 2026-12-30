@@ -52,12 +52,13 @@ seconds idle closes the picker. If a rotary encoder is present, rotate
 moves the highlight and press selects. Stock 4C and 3.4C boards have no
 encoder.
 
-When a bot with an avatar is selected, that circular avatar fills the
-round face, breathes while idle, pulses with the speaker while talking,
-and shows a listening glow or a thinking arc. Switching bots fades the
-new face in. Groky
-keeps the usual eyes. A bot with no avatar keeps the Groky eyes and
-shows the bot name.
+When a bot with an avatar is selected, that circular avatar is decoded
+once at its final size and drawn still. The rim pulses with the speaker
+while talking, glows with the mic while listening, and shows a thinking
+arc. Idle keeps a slow rim breathe. Switching bots crossfades the new
+face once. Groky keeps the usual eyes. A bot with no avatar keeps the
+Groky eyes and shows the bot name. `GET /health` reports playback
+underruns and the last face `render_ms`.
 
 Voice: `talk to <name or alias>` and `back to Groky` switch bots on the
 device. The realtime session stays up; Groky sends `session.update` with

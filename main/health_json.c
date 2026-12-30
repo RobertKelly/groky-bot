@@ -71,6 +71,8 @@ int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s,
     unsigned high_ms = 0;
     unsigned i2s_timeouts = 0;
     unsigned i2s_fails = 0;
+    int render_ms = 0;
+    int face_fps = 0;
 
     if (out == NULL || cap == 0) {
         return -1;
@@ -118,6 +120,8 @@ int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s,
         high_ms = voice->high_ms;
         i2s_timeouts = voice->i2s_timeouts;
         i2s_fails = voice->i2s_fails;
+        render_ms = voice->render_ms;
+        face_fps = voice->face_fps;
     }
     if (json_escape(session_error, sizeof(session_error), last_session_error) < 0) {
         out[0] = '\0';
@@ -129,12 +133,13 @@ int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s,
                  "\"timing\":{\"trigger\":\"%s\",\"token_ms\":%d,\"dns_ms\":%d,\"tcp_ms\":%d,\"tls_ms\":%d,"
                  "\"tls_resumed\":%d,\"ws_ms\":%d,\"update_ms\":%d,\"ready_ms\":%d,\"first_mic_ms\":%d,"
                  "\"first_play_ms\":%d},\"playback\":{\"underruns\":%u,\"ring_low_ms\":%u,\"high_ms\":%u,"
-                 "\"i2s_timeouts\":%u,\"i2s_fails\":%u},\"input_transport\":\"%s\",\"selected_bot\":\"%s\","
+                 "\"i2s_timeouts\":%u,\"i2s_fails\":%u},\"face\":{\"render_ms\":%d,\"fps\":%d},"
+                 "\"input_transport\":\"%s\",\"selected_bot\":\"%s\","
                  "\"last_session_error\":\"%s\"}",
                  last_reset_reason, uptime_s, last_rollback, tailnet, tailnet_attempts, last_ota_error, ota_stage,
                  trigger, token_ms, dns_ms, tcp_ms, tls_ms, tls_resumed, ws_ms, update_ms, ready_ms, first_mic_ms,
-                 first_play_ms, underruns, ring_low_ms, high_ms, i2s_timeouts, i2s_fails, input, selected_bot,
-                 session_error);
+                 first_play_ms, underruns, ring_low_ms, high_ms, i2s_timeouts, i2s_fails, render_ms, face_fps, input,
+                 selected_bot, session_error);
     if (n < 0 || (size_t)n >= cap) {
         out[0] = '\0';
         return -1;

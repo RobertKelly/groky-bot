@@ -19,6 +19,8 @@ typedef struct {
     unsigned high_ms;
     unsigned i2s_timeouts;
     unsigned i2s_fails;
+    int render_ms;
+    int face_fps;
     const char *input_transport;
     const char *selected_bot;
     const char *last_session_error;
