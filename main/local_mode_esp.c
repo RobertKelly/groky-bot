@@ -641,9 +641,16 @@ esp_err_t local_mode_grokbot_followup(const char *request_id, const char *text, 
     }
     taskENTER_CRITICAL(&s_followup_mux);
     s_followup->used = true;
-    snprintf(s_followup->rid, sizeof(s_followup->rid), "%s", request_id);
-    snprintf(s_followup->status, sizeof(s_followup->status), "%s", status != NULL ? status : "");
-    snprintf(s_followup->text, sizeof(s_followup->text), "%s", text);
+    memcpy(s_followup->rid, request_id, strnlen(request_id, sizeof(s_followup->rid) - 1) + 1);
+    s_followup->rid[sizeof(s_followup->rid) - 1] = '\0';
+    if (status != NULL) {
+        memcpy(s_followup->status, status, strnlen(status, sizeof(s_followup->status) - 1) + 1);
+        s_followup->status[sizeof(s_followup->status) - 1] = '\0';
+    } else {
+        s_followup->status[0] = '\0';
+    }
+    memcpy(s_followup->text, text, strnlen(text, sizeof(s_followup->text) - 1) + 1);
+    s_followup->text[sizeof(s_followup->text) - 1] = '\0';
     taskEXIT_CRITICAL(&s_followup_mux);
     return queue_job(JOB_FOLLOWUP);
 }
@@ -872,9 +879,11 @@ static char *miss_json(int64_t now, bool many, int *status)
     if (out == NULL) {
         return NULL;
     }
+    local_timer_table_t snap;
     taskENTER_CRITICAL(&s_timers_mux);
-    int n = local_timer_cancel_miss_json(s_timers, now, many, out, LOCAL_TIMER_JSON_MAX);
+    snap = *s_timers;
     taskEXIT_CRITICAL(&s_timers_mux);
+    int n = local_timer_cancel_miss_json(&snap, now, many, out, LOCAL_TIMER_JSON_MAX);
     if (n < 0) {
         free(out);
         return NULL;
@@ -897,12 +906,16 @@ char *local_mode_timer_cancel(const char *query, int *status)
     char label[LOCAL_TIMER_LABEL_MAX];
     char id[LOCAL_TIMER_ID_MAX];
     int64_t now = (int64_t)time(NULL);
+    local_timer_table_t snap;
     taskENTER_CRITICAL(&s_timers_mux);
-    local_timer_pick_t pick = local_timer_table_pick(s_timers, query, now, id, label, sizeof(label));
-    if (pick == LOCAL_TIMER_PICK_ONE) {
-        (void)local_timer_table_remove(s_timers, id, NULL, 0);
-    }
+    snap = *s_timers;
     taskEXIT_CRITICAL(&s_timers_mux);
+    local_timer_pick_t pick = local_timer_table_pick(&snap, query, now, id, label, sizeof(label));
+    if (pick == LOCAL_TIMER_PICK_ONE) {
+        taskENTER_CRITICAL(&s_timers_mux);
+        (void)local_timer_table_remove(s_timers, id, NULL, 0);
+        taskEXIT_CRITICAL(&s_timers_mux);
+    }
     switch (pick) {
     case LOCAL_TIMER_PICK_ONE:
         return cancel_local_id(id, label, status);
@@ -933,10 +946,12 @@ char *local_mode_timer_list(int *status)
         return NULL;
     }
     int64_t now = (int64_t)time(NULL);
+    local_timer_table_t snap;
     taskENTER_CRITICAL(&s_timers_mux);
-    int n = local_timer_list_json(s_timers, now, out, LOCAL_TIMER_JSON_MAX);
-    int running = local_timer_table_running(s_timers, now);
+    snap = *s_timers;
     taskEXIT_CRITICAL(&s_timers_mux);
+    int n = local_timer_list_json(&snap, now, out, LOCAL_TIMER_JSON_MAX);
+    int running = local_timer_table_running(&snap, now);
     if (n < 0) {
         free(out);
         return NULL;

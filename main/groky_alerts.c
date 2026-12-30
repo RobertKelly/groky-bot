@@ -265,7 +265,14 @@ bool groky_alerts_take_timer(char *id, size_t id_len, int64_t *target_epoch, int
     while (s_recovered && s_take_cursor < ALARM_MAX_TIMERS && !got) {
         const alarm_timer_t *t = alarm_store_timer_at(&s_state->alarms, s_take_cursor++);
         if (t != NULL) {
-            snprintf(id, id_len, "%s", t->id);
+            size_t n = 0;
+            if (id != NULL && id_len > 0) {
+                while (t->id[n] != '\0' && n + 1 < id_len) {
+                    id[n] = t->id[n];
+                    n++;
+                }
+                id[n] = '\0';
+            }
             *target_epoch = t->target_epoch;
             *seconds = (int)t->seconds;
             got = true;

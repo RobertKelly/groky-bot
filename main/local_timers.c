@@ -271,7 +271,14 @@ bool local_timer_table_add(local_timer_table_t *t, const char *id, const char *l
     }
     local_timer_slot_t *s = &t->slot[pick];
     memset(s, 0, sizeof(*s));
-    snprintf(s->id, sizeof(s->id), "%s", id);
+    {
+        size_t n = 0;
+        while (id[n] != '\0' && n + 1 < sizeof(s->id)) {
+            s->id[n] = id[n];
+            n++;
+        }
+        s->id[n] = '\0';
+    }
     char clipped[LOCAL_TIMER_LABEL_MAX];
     if (local_timer_check(label, LOCAL_TIMER_SECONDS_MIN, clipped, sizeof(clipped)) != NULL) {
         clipped[0] = '\0';

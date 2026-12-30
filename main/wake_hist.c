@@ -135,13 +135,21 @@ static void copy_label(char *dst, const char *src)
     dst[i] = '\0';
 }
 
-static void stamp_locked(int64_t *epoch_s, uint32_t *uptime_ms)
+static void stamp_now(int64_t *epoch_s, uint32_t *uptime_ms)
 {
 #if defined(ESP_PLATFORM)
     time_t now = time(NULL);
     *epoch_s = (now >= (time_t)WAKE_HIST_CLOCK_MIN) ? (int64_t)now : 0;
     *uptime_ms = (uint32_t)(esp_timer_get_time() / 1000);
 #else
+    (void)epoch_s;
+    (void)uptime_ms;
+#endif
+}
+
+#if !defined(ESP_PLATFORM)
+static void stamp_locked(int64_t *epoch_s, uint32_t *uptime_ms)
+{
     if (s_clock_set) {
         *epoch_s = s_epoch_s;
         *uptime_ms = s_uptime_ms;
@@ -149,8 +157,8 @@ static void stamp_locked(int64_t *epoch_s, uint32_t *uptime_ms)
         *epoch_s = 0;
         *uptime_ms = 0;
     }
-#endif
 }
+#endif
 
 static int push_locked(wake_hist_kind_t kind, const char *label, int peak_milli, int avg_milli, int cutoff_milli,
                        int near_miss, int64_t epoch_s, uint32_t uptime_ms)
@@ -283,9 +291,12 @@ void wake_hist_add(wake_hist_kind_t kind, const char *label, int peak_milli, int
     uint32_t uptime_ms;
     int slot;
 
+    stamp_now(&epoch_s, &uptime_ms);
     HIST_LOCK();
     ensure_locked();
+#if !defined(ESP_PLATFORM)
     stamp_locked(&epoch_s, &uptime_ms);
+#endif
     if (!near_miss && (kind == WAKE_HIST_WAKE || kind == WAKE_HIST_FOLLOWUP)) {
         for (slot = 0; slot < WAKE_HIST_MODELS; slot++) {
             s_store.near[slot].active = 0;
@@ -306,8 +317,12 @@ void wake_hist_observe(int slot, const char *label, int peak_milli, int avg_mill
     if (slot < 0 || slot >= WAKE_HIST_MODELS) {
         return;
     }
+    stamp_now(&epoch_s, &uptime_ms);
     HIST_LOCK();
     ensure_locked();
+#if !defined(ESP_PLATFORM)
+    stamp_locked(&epoch_s, &uptime_ms);
+#endif
     n = &s_store.near[slot];
     if (detected) {
         n->active = 0;
@@ -323,7 +338,6 @@ void wake_hist_observe(int slot, const char *label, int peak_milli, int avg_mill
         HIST_UNLOCK();
         return;
     }
-    stamp_locked(&epoch_s, &uptime_ms);
     if (!n->active || avg_milli > n->avg_milli || (avg_milli == n->avg_milli && peak_milli > n->peak_milli)) {
         n->peak_milli = peak_milli;
         n->avg_milli = avg_milli;
@@ -377,10 +391,13 @@ void wake_hist_followup_speech(void)
     int64_t epoch_s;
     uint32_t uptime_ms;
 
+    stamp_now(&epoch_s, &uptime_ms);
     HIST_LOCK();
     ensure_locked();
+#if !defined(ESP_PLATFORM)
+    stamp_locked(&epoch_s, &uptime_ms);
+#endif
     if (s_store.followup_open && !s_store.followup_noted) {
-        stamp_locked(&epoch_s, &uptime_ms);
         push_locked(WAKE_HIST_FOLLOWUP, "", 0, 0, 0, 0, epoch_s, uptime_ms);
         store_seal(&s_store);
     }

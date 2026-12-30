@@ -7,6 +7,7 @@
 #if defined(ESP_PLATFORM)
 #include <time.h>
 
+#include "esp_app_desc.h"
 #include "esp_attr.h"
 #include "esp_core_dump.h"
 #include "esp_log.h"
@@ -20,6 +21,8 @@
 #include "nvs.h"
 #include "riscv/rvruntime-frames.h"
 #include "sdkconfig.h"
+
+#include "groky_version.h"
 
 static const char *TAG = "crash";
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -56,6 +59,9 @@ static crash_record_t s_last;
 static RTC_NOINIT_ATTR crash_record_t s_rtc;
 static RTC_NOINIT_ATTR crash_live_t s_live;
 static esp_timer_handle_t s_live_timer;
+static char s_id_version[CRASH_VERSION_MAX];
+static char s_id_git_sha[CRASH_SHA_MAX];
+static uint32_t s_id_boot_count;
 #endif
 
 static uint32_t crc32_bytes(const void *data, size_t n)
@@ -258,6 +264,52 @@ int crash_backtrace_scan(uint32_t pc, uint32_t ra, const uint32_t *stack, int st
     return n;
 }
 
+int crash_backtrace_fp(uint32_t pc, uint32_t fp, crash_read_u32_fn read_u32, uint32_t *out, int cap)
+{
+    int n = 0;
+    int steps = 0;
+    if (out == NULL || cap <= 0) {
+        return 0;
+    }
+    if (pc != 0) {
+        out[n++] = pc;
+    }
+    if (read_u32 == NULL) {
+        return n;
+    }
+    while (n < cap && steps < 32 && (fp & 3u) == 0 && fp >= 8u) {
+        uint32_t ra = 0;
+        uint32_t prev = 0;
+        if (!read_u32(fp - 4u, &ra) || !read_u32(fp - 8u, &prev)) {
+            break;
+        }
+        if (ra != 0 && crash_addr_is_code(ra) && !already_have(out, n, ra)) {
+            out[n++] = ra;
+        }
+        if (prev <= fp || (prev & 3u) != 0) {
+            break;
+        }
+        fp = prev;
+        steps++;
+    }
+    return n;
+}
+
+void crash_record_fill_identity(crash_record_t *r, const char *version, const char *git_sha)
+{
+    if (r == NULL) {
+        return;
+    }
+    if (r->version[0] == '\0') {
+        copy_text(r->version, sizeof(r->version), version);
+        copy_text(r->git_sha, sizeof(r->git_sha), git_sha);
+        return;
+    }
+    if (r->git_sha[0] == '\0') {
+        copy_text(r->git_sha, sizeof(r->git_sha), git_sha);
+    }
+}
+
 int crash_record_json(char *out, size_t cap, const crash_record_t *r)
 {
     int n;
@@ -362,24 +414,63 @@ static void live_seal(crash_live_t *live)
     live->crc = live_crc(live);
 }
 
-static void live_touch_locked(void)
+static void live_stamp(time_t *now, uint32_t *uptime_s)
 {
-    time_t now;
+    *now = time(NULL);
+    *uptime_s = (uint32_t)(esp_timer_get_time() / 1000000);
+}
+
+static void live_touch_locked(time_t now, uint32_t uptime_s)
+{
     if (!live_valid(&s_live)) {
         memset(&s_live, 0, sizeof(s_live));
     }
-    now = time(NULL);
-    s_live.uptime_s = (uint32_t)(esp_timer_get_time() / 1000000);
+    s_live.uptime_s = uptime_s;
     s_live.epoch_s = (now >= (time_t)CRASH_CLOCK_MIN) ? (int64_t)now : 0;
     live_seal(&s_live);
 }
 
 static void live_timer_cb(void *arg)
 {
+    time_t now;
+    uint32_t uptime_s;
     (void)arg;
+    live_stamp(&now, &uptime_s);
     CRASH_LOCK();
-    live_touch_locked();
+    live_touch_locked(now, uptime_s);
     CRASH_UNLOCK();
+}
+
+static bool panic_read_u32(uint32_t addr, uint32_t *out)
+{
+    const void *p;
+    if (out == NULL || (addr & 3u) != 0) {
+        return false;
+    }
+    p = (const void *)(uintptr_t)addr;
+    if (!esp_ptr_internal(p) && !esp_ptr_external_ram(p)) {
+        return false;
+    }
+    *out = *(const uint32_t *)p;
+    return true;
+}
+
+static void fill_identity_now(crash_record_t *r)
+{
+    const esp_app_desc_t *app;
+    const char *version = s_id_version;
+    const char *git_sha = s_id_git_sha;
+    if (version[0] == '\0') {
+        app = esp_app_get_description();
+        version = app != NULL ? app->version : "";
+    }
+    if (git_sha[0] == '\0') {
+        git_sha = GROKY_GIT_SHA;
+    }
+    crash_record_fill_identity(r, version, git_sha);
+    if (r->boot_count == 0 && s_id_boot_count != 0) {
+        r->boot_count = s_id_boot_count;
+    }
 }
 
 static void persist_nvs(const crash_record_t *r)
@@ -448,9 +539,6 @@ static void fill_from_coredump(crash_record_t *r)
             r->backtrace_len = crash_backtrace_scan(summary->exc_pc, summary->ex_info.ra, words > 0 ? stack : NULL, words,
                                                     r->backtrace, CRASH_BT_MAX);
         }
-        if (r->git_sha[0] == '\0' && summary->app_elf_sha256[0] != '\0') {
-            copy_text(r->git_sha, sizeof(r->git_sha), (const char *)summary->app_elf_sha256);
-        }
     }
     panic_reason[0] = '\0';
     if (r->panic_reason[0] == '\0' &&
@@ -462,14 +550,20 @@ static void fill_from_coredump(crash_record_t *r)
 
 void crash_store_note_identity(const char *version, const char *git_sha, uint32_t boot_count)
 {
+    time_t now;
+    uint32_t uptime_s;
+    copy_text(s_id_version, sizeof(s_id_version), version);
+    copy_text(s_id_git_sha, sizeof(s_id_git_sha), git_sha);
+    s_id_boot_count = boot_count;
+    live_stamp(&now, &uptime_s);
     CRASH_LOCK();
     if (!live_valid(&s_live)) {
         memset(&s_live, 0, sizeof(s_live));
     }
-    copy_text(s_live.version, sizeof(s_live.version), version);
-    copy_text(s_live.git_sha, sizeof(s_live.git_sha), git_sha);
+    copy_text(s_live.version, sizeof(s_live.version), s_id_version);
+    copy_text(s_live.git_sha, sizeof(s_live.git_sha), s_id_git_sha);
     s_live.boot_count = boot_count;
-    live_touch_locked();
+    live_touch_locked(now, uptime_s);
     CRASH_UNLOCK();
 }
 
@@ -508,11 +602,16 @@ void crash_store_boot(void)
             loaded.seq = prev_seq + 1;
         }
         fill_from_coredump(&loaded);
+        fill_identity_now(&loaded);
         crash_record_seal(&loaded);
         have = crash_record_valid(&loaded);
         if (have) {
             s_rtc = loaded;
         }
+    } else if (have) {
+        fill_identity_now(&loaded);
+        crash_record_seal(&loaded);
+        s_rtc = loaded;
     }
     CRASH_LOCK();
     if (have) {
@@ -547,10 +646,12 @@ static void capture_from_panic(panic_info_t *info)
     uint32_t pc = 0;
     uint32_t ra = 0;
     uint32_t sp = 0;
+    uint32_t fp = 0;
     uint32_t stack[CRASH_STACK_SCAN];
     int words = 0;
     const char *task = NULL;
     int i;
+    int fp_len;
 
     crash_record_clear(&rec);
     rec.reset_reason = 4;
@@ -572,23 +673,30 @@ static void capture_from_panic(panic_info_t *info)
         }
         ra = (uint32_t)frame->ra;
         sp = (uint32_t)frame->sp;
+        fp = (uint32_t)frame->s0;
     }
     rec.pc = pc;
     task = pcTaskGetName(NULL);
     copy_text(rec.task, sizeof(rec.task), task);
-    if (sp != 0 && ((sp & 3u) == 0) && (esp_ptr_internal((const void *)(uintptr_t)sp) ||
-                                        esp_ptr_external_ram((const void *)(uintptr_t)sp))) {
-        const uint32_t *src = (const uint32_t *)(uintptr_t)sp;
-        for (i = 0; i < CRASH_STACK_SCAN; i++) {
-            const void *p = (const void *)(src + i);
-            if (!esp_ptr_internal(p) && !esp_ptr_external_ram(p)) {
-                break;
+    fp_len = crash_backtrace_fp(pc, fp, panic_read_u32, rec.backtrace, CRASH_BT_MAX);
+    if (fp_len >= 3) {
+        rec.backtrace_len = fp_len;
+        rec.backtrace_corrupted = 0;
+    } else {
+        if (sp != 0 && ((sp & 3u) == 0) && (esp_ptr_internal((const void *)(uintptr_t)sp) ||
+                                            esp_ptr_external_ram((const void *)(uintptr_t)sp))) {
+            const uint32_t *src = (const uint32_t *)(uintptr_t)sp;
+            for (i = 0; i < CRASH_STACK_SCAN; i++) {
+                const void *p = (const void *)(src + i);
+                if (!esp_ptr_internal(p) && !esp_ptr_external_ram(p)) {
+                    break;
+                }
+                stack[words++] = src[i];
             }
-            stack[words++] = src[i];
         }
+        rec.backtrace_len = crash_backtrace_scan(pc, ra, words > 0 ? stack : NULL, words, rec.backtrace, CRASH_BT_MAX);
+        rec.backtrace_corrupted = rec.backtrace_len <= 1 ? 1 : 0;
     }
-    rec.backtrace_len = crash_backtrace_scan(pc, ra, words > 0 ? stack : NULL, words, rec.backtrace, CRASH_BT_MAX);
-    rec.backtrace_corrupted = rec.backtrace_len <= 1 ? 1 : 0;
     if (live_valid(&s_live)) {
         copy_text(rec.version, sizeof(rec.version), s_live.version);
         copy_text(rec.git_sha, sizeof(rec.git_sha), s_live.git_sha);
@@ -602,6 +710,7 @@ static void capture_from_panic(panic_info_t *info)
         rec.uptime_s = (uint32_t)(esp_timer_get_time() / 1000000);
         rec.seq = 1;
     }
+    fill_identity_now(&rec);
     crash_record_seal(&rec);
     s_rtc = rec;
 }
