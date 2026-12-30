@@ -1203,11 +1203,15 @@ bool bot_picker_tap_index(bot_picker_t *picker, bot_registry_t *reg, int index, 
     return bot_picker_press(picker, reg, now_ms);
 }
 
+bool bot_picker_in_top_band(int y0)
+{
+    return y0 >= 0 && y0 <= GROKY_PX(60);
+}
+
 bool bot_picker_top_swipe(int y0, int dx, int dy)
 {
-    int edge = GROKY_PX(96);
     int swipe = GROKY_PX(80);
-    if (y0 > edge) {
+    if (!bot_picker_in_top_band(y0)) {
         return false;
     }
     if (dy < swipe) {

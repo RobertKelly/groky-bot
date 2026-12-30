@@ -116,6 +116,7 @@ void bot_picker_rotate(bot_picker_t *picker, const bot_registry_t *reg, int delt
 void bot_picker_rotate_n(bot_picker_t *picker, int count, int delta, int64_t now_ms);
 bool bot_picker_press(bot_picker_t *picker, bot_registry_t *reg, int64_t now_ms);
 bool bot_picker_tap_index(bot_picker_t *picker, bot_registry_t *reg, int index, int64_t now_ms);
+bool bot_picker_in_top_band(int y0);
 bool bot_picker_top_swipe(int y0, int dx, int dy);
 bool bot_picker_close_swipe(int dx, int dy);
 int bot_picker_hit(int count, int x, int y, int panel_px);

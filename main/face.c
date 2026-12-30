@@ -129,6 +129,9 @@ static void face_gesture_cb(lv_event_t *event)
         return;
     }
     dir = lv_indev_get_gesture_dir(indev);
+    if (g_down && bot_picker_in_top_band(g_y0)) {
+        return;
+    }
     if (dir == LV_DIR_LEFT) {
         s_lv_swipe = FACE_SWIPE_LEFT;
     } else if (dir == LV_DIR_RIGHT) {
@@ -591,9 +594,11 @@ static void gesture_tick(bool down, int x, int y)
             return;
         }
         if (!face_swipe_is_tap(swipe)) {
-            if (bot_picker_top_swipe(g_y0, dx, dy)) {
-                bot_picker_ui_open();
-                g_picker_touch = true;
+            if (bot_picker_in_top_band(g_y0)) {
+                if (bot_picker_top_swipe(g_y0, dx, dy)) {
+                    bot_picker_ui_open();
+                    g_picker_touch = true;
+                }
                 tg_cancel_wait(&s_tg);
                 g_cancel_press = false;
                 return;

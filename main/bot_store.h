@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-#define BOT_FACE_PX 280
+#define BOT_FACE_PX 720
 #define BOT_RING_PX 88
 
 void bot_store_init(void);

@@ -43,15 +43,17 @@ unchanged.
 
 ## On the glass
 
-A swipe down from the top edge opens a ring of avatars with the
-highlighted name in the centre. Tap an avatar to select. Swipe up or 5
+A swipe down from the top 60 px opens a ring of avatars with the
+highlighted name in the centre. A swipe that starts in that band does
+not change colour or shape. Tap an avatar to select. Swipe up or 5
 seconds idle closes the picker. If a rotary encoder is present, rotate
 moves the highlight and press selects. Stock 4C and 3.4C boards have no
 encoder.
 
-The selected bot's circular avatar and a small name label sit on the
-face. Listening, thinking and speaking still use the existing eye
-animation; the avatar gently fades while thinking.
+When a bot with an avatar is selected, that circular avatar fills the
+round face. A rim glow shows listening, thinking and speaking. Groky
+keeps the usual eyes. A bot with no avatar keeps the Groky eyes and
+shows the bot name.
 
 Voice: `talk to <name or alias>` and `back to Groky` switch bots on the
 device. The realtime session stays up; Groky sends `session.update` with
@@ -64,5 +66,5 @@ After 3 minutes with no conversation Groky is selected again.
 
 The computer that owns the bots should `POST /v1/bots` when the roster
 changes, `PUT` each avatar, and `POST` status when a snapshot changes.
-After a reboot the list and avatars reload from flash; a missing avatar
-shows a placeholder until the next upload.
+After a reboot the list and avatars reload from flash. A missing avatar
+keeps the Groky eyes and the bot name until the next upload.

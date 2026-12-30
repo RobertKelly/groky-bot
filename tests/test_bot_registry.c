@@ -131,9 +131,15 @@ static void test_status_and_select_revert(void)
     CHECK(bot_picker_is_open(&picker));
     CHECK(bot_picker_tick(&picker, 6000 + BOT_PICKER_IDLE_MS));
     CHECK(!bot_picker_is_open(&picker));
+    CHECK(bot_picker_in_top_band(10));
+    CHECK(bot_picker_in_top_band(60));
+    CHECK(!bot_picker_in_top_band(61));
+    CHECK(!bot_picker_in_top_band(200));
     CHECK(bot_picker_top_swipe(10, 4, 90));
+    CHECK(!bot_picker_top_swipe(70, 4, 90));
     CHECK(!bot_picker_top_swipe(200, 4, 90));
     CHECK(!bot_picker_top_swipe(10, 4, 20));
+    CHECK(!bot_picker_top_swipe(10, 100, 90));
     CHECK(bot_picker_close_swipe(2, -90));
     CHECK(!bot_picker_close_swipe(2, 90));
     CHECK(bot_picker_hit(3, 360, 40, 720) >= 0);

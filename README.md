@@ -256,7 +256,7 @@ The bot writes `GROKY_SETUP_TOKEN` from its vault with `keysetup set <token>`. S
 - **"Still checking."** While an answer is pending, Groky says up to two short updates (about 8 s and 22 s after the ask).
 - **Progress, follow-up questions and pushes** from Grok Bot (see [Grok Bot](#grok-bot)), with quiet hours for pushes.
 - **Named bots.** Voice tools for asking another bot, listing bots, the default bot and bot status go to Grok Bot with the bot name in a `bot` field.
-- **Bot picker.** A swipe down from the top edge opens a ring of bot avatars. Tap one to talk to that bot with the live realtime session. The face shows that bot's circular avatar and name. After 3 minutes with no conversation Groky comes back.
+- **Bot picker.** A swipe down from the top edge opens a ring of bot avatars. Tap one to talk to that bot with the live realtime session. That bot's avatar fills the face; Groky keeps the usual eyes. After 3 minutes with no conversation Groky comes back.
 - **Timers on the device.** Voice timers and offline "set a timer for N minutes" timers draw a ring on the rim, chime when done and survive a reboot.
 - **Notes, reminders and briefings** through Grok Bot, or notes kept on Groky with `notes_local`.
 - **Face.** A vector face drawn on the device with 25 body shapes, a full-screen eyes-only look, and a set of colours. Face cues from Grok Bot change the look for a reply. Settings can turn on a word-free rim clock when idle (off by default). The face screen has no text outside Settings.
@@ -337,7 +337,7 @@ The round screen shows the vector face: 25 body shapes (round, squircle, teardro
 | Double tap | Mic mute / Do Not Disturb: sleepy pose, dimmer backlight, kept across reboots. Works while idle, listening, speaking, thinking or waiting. If a turn is active, Groky stops it and enters Do Not Disturb. A double tap dismisses a ringing or snoozed alarm. |
 | Swipe left / right | Change colour |
 | Swipe down from the top edge | Open the bot picker |
-| Swipe up / down | Change shape, including the full-screen eyes-only look. With the picker open, swipe up closes it |
+| Swipe up / down | Change shape, including the full-screen eyes-only look, unless the touch started in the top 60 px. With the picker open, swipe up closes it |
 | Hold the right rim about 1 s, then slide | Volume, shown as an arc on the right rim |
 | One finger held still 2 s, or two fingers held 0.9 s | Open Settings. A one-finger hold dismisses a ringing or snoozed alarm instead. |
 

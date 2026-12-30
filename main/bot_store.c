@@ -254,7 +254,7 @@ static bool decode_slot(int index)
     uint8_t *raw;
     size_t n = 0;
     const bot_entry_t *bot;
-    int face_px = GROKY_PX(BOT_FACE_PX);
+    int face_px = GROKY_PANEL_PX;
     int ring_px = GROKY_PX(BOT_RING_PX);
     if (s_reg == NULL || index < 0 || index >= s_reg->count) {
         return false;
@@ -291,13 +291,56 @@ static bool decode_slot(int index)
     return true;
 }
 
+static void ensure_face_buf(void)
+{
+    size_t bytes;
+    s_face_px = GROKY_PANEL_PX;
+    bytes = (size_t)s_face_px * (size_t)s_face_px * sizeof(uint16_t);
+    if (s_face == NULL) {
+        s_face = psram(bytes);
+    }
+}
+
+static bool decode_selected_face(void)
+{
+    char path[64];
+    uint8_t *raw;
+    size_t n = 0;
+    const bot_entry_t *bot;
+    ensure_face_buf();
+    if (s_reg == NULL || s_face == NULL) {
+        return false;
+    }
+    bot = bot_registry_selected(s_reg);
+    if (bot == NULL) {
+        return false;
+    }
+    bot_avatar_placeholder(s_face, s_face_px, 0x0000, 0x4A69, bot->name[0]);
+    if (!bot->has_avatar) {
+        s_dirty = true;
+        return true;
+    }
+    avatar_path(path, sizeof(path), bot->id);
+    raw = psram(BOT_AVATAR_MAX);
+    if (raw == NULL) {
+        return false;
+    }
+    if (!read_blob(path, raw, BOT_AVATAR_MAX, &n)) {
+        free(raw);
+        s_dirty = true;
+        return false;
+    }
+    (void)decode_pixels(raw, n, s_face, s_face_px);
+    free(raw);
+    s_dirty = true;
+    return true;
+}
+
 static void refresh_images(void)
 {
-    s_face_px = GROKY_PX(BOT_FACE_PX);
+    s_face_px = GROKY_PANEL_PX;
     s_ring_px = GROKY_PX(BOT_RING_PX);
-    if (s_face == NULL) {
-        s_face = psram((size_t)s_face_px * (size_t)s_face_px * sizeof(uint16_t));
-    }
+    ensure_face_buf();
     for (int i = 0; i < BOT_REG_MAX; i++) {
         if (i >= s_reg->count && s_ring[i] != NULL) {
             free(s_ring[i]);
@@ -650,7 +693,7 @@ bool bot_store_select_spoken(const char *spoken)
     }
     ok = bot_registry_select_spoken(s_reg, spoken, now_ms());
     if (ok) {
-        refresh_images();
+        (void)decode_selected_face();
     }
     unlock();
     return ok;
@@ -668,7 +711,7 @@ bool bot_store_select_index(int index)
     }
     ok = bot_registry_select_index(s_reg, index, now_ms());
     if (ok) {
-        refresh_images();
+        (void)decode_selected_face();
     }
     unlock();
     return ok;
@@ -686,7 +729,7 @@ bool bot_store_tick(bool talking)
     }
     reverted = bot_registry_tick(s_reg, now_ms(), talking);
     if (reverted) {
-        refresh_images();
+        (void)decode_selected_face();
     }
     unlock();
     return reverted;
