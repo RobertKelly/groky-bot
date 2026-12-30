@@ -785,42 +785,49 @@ int bot_store_instructions(char *out, size_t cap)
     return n;
 }
 
-const uint8_t *bot_store_face_pixels(int *px)
+static bool copy_pixels(uint8_t *dst, size_t cap, const uint8_t *src, int px, int *out_px)
 {
-    const uint8_t *p;
-    if (!lock()) {
-        return NULL;
+    size_t bytes = bot_avatar_bytes(px);
+    if (dst == NULL || src == NULL || px <= 0 || bytes == 0 || cap < bytes) {
+        return false;
     }
-    if (!ensure_locked()) {
-        unlock();
-        return NULL;
+    memcpy(dst, src, bytes);
+    if (out_px != NULL) {
+        *out_px = px;
     }
-    p = s_face;
-    if (px != NULL) {
-        *px = s_face_px;
-    }
-    unlock();
-    return p;
+    return true;
 }
 
-const uint8_t *bot_store_ring_pixels(int index, int *px)
+bool bot_store_copy_face(uint8_t *dst, size_t cap, int *px)
 {
-    const uint8_t *p = NULL;
+    bool ok;
     if (!lock()) {
-        return NULL;
+        return false;
     }
     if (!ensure_locked()) {
         unlock();
-        return NULL;
+        return false;
+    }
+    ok = copy_pixels(dst, cap, s_face, s_face_px, px);
+    unlock();
+    return ok;
+}
+
+bool bot_store_copy_ring(int index, uint8_t *dst, size_t cap, int *px)
+{
+    bool ok = false;
+    if (!lock()) {
+        return false;
+    }
+    if (!ensure_locked()) {
+        unlock();
+        return false;
     }
     if (index >= 0 && index < s_reg->count) {
-        p = s_ring[index];
-    }
-    if (px != NULL) {
-        *px = s_ring_px;
+        ok = copy_pixels(dst, cap, s_ring[index], s_ring_px, px);
     }
     unlock();
-    return p;
+    return ok;
 }
 
 bool bot_store_take_dirty(void)

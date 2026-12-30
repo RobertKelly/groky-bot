@@ -247,10 +247,6 @@ static void ui_task(void *arg)
         vTaskDelete(NULL);
         return;
     }
-    apply_orientation(disp);
-    lv_display_add_event_cb(disp, refr_cb, LV_EVENT_REFR_START, NULL);
-    lv_display_add_event_cb(disp, refr_cb, LV_EVENT_REFR_READY, NULL);
-    hook_touch_count();
     bsp_display_brightness_set(80);
     void *fb0 = NULL;
     void *fb1 = NULL;
@@ -276,6 +272,10 @@ static void ui_task(void *arg)
     groky_log_heap("after display");
 
     if (bsp_display_lock(5000) == ESP_OK) {
+        apply_orientation(disp);
+        lv_display_add_event_cb(disp, refr_cb, LV_EVENT_REFR_START, NULL);
+        lv_display_add_event_cb(disp, refr_cb, LV_EVENT_REFR_READY, NULL);
+        hook_touch_count();
         build_ui();
         bsp_display_unlock();
     } else {

@@ -1,3 +1,4 @@
+#include "bot_avatar.h"
 #include "bot_store.h"
 
 #include <stdio.h>
@@ -31,6 +32,10 @@ static lv_obj_t *s_halo[BOT_REG_MAX];
 static lv_image_dsc_t s_face_dsc;
 static lv_image_dsc_t s_rim_dsc;
 static lv_image_dsc_t s_ring_dsc[BOT_REG_MAX];
+static uint8_t *s_face_copy;
+static uint8_t *s_ring_copy[BOT_REG_MAX];
+static size_t s_face_copy_cap;
+static size_t s_ring_copy_cap;
 static bool s_ui;
 static bool s_eyes_hidden;
 static bool s_face_live;
@@ -329,6 +334,13 @@ void bot_picker_ui_init(void *screen)
                                          BOT_FACE_RIM_MAX_PX);
         }
     }
+    s_face_copy_cap = bot_avatar_bytes(GROKY_PANEL_PX);
+    s_ring_copy_cap = bot_avatar_bytes(GROKY_PX(BOT_RING_PX));
+    s_face_copy = heap_caps_malloc(s_face_copy_cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    for (int i = 0; i < BOT_REG_MAX; i++) {
+        s_ring_copy[i] = heap_caps_malloc(s_ring_copy_cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+
     s_rim = lv_image_create(scr);
     lv_obj_remove_flag(s_rim, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(s_rim, LV_OBJ_FLAG_SCROLLABLE);
@@ -376,12 +388,11 @@ static void paint_ring(void)
             set_hidden(s_slot[i], true);
             continue;
         }
-        pix = bot_store_ring_pixels(i, &px);
-        if (pix == NULL || px <= 0) {
+        if (s_ring_copy[i] == NULL || !bot_store_copy_ring(i, s_ring_copy[i], s_ring_copy_cap, &px) || px <= 0) {
             set_hidden(s_slot[i], true);
             continue;
         }
-        fill_dsc(&s_ring_dsc[i], pix, px);
+        fill_dsc(&s_ring_dsc[i], s_ring_copy[i], px);
         lv_image_set_src(s_ring[i], &s_ring_dsc[i]);
         lv_image_cache_drop(&s_ring_dsc[i]);
         bot_picker_slot(count, i, GROKY_PANEL_PX, &x, &y);
@@ -402,12 +413,12 @@ static void paint_ring(void)
 static void paint_face(int voice_state)
 {
     int px = 0;
-    const uint8_t *pix = bot_store_face_pixels(&px);
     const char *name = bot_store_selected_name();
-    bool avatar = bot_store_selected_has_avatar() && pix != NULL && px > 0;
+    bool avatar = bot_store_selected_has_avatar() && s_face_copy != NULL &&
+                  bot_store_copy_face(s_face_copy, s_face_copy_cap, &px) && px > 0;
     stop_face_motion();
     if (avatar) {
-        fill_dsc(&s_face_dsc, pix, px);
+        fill_dsc(&s_face_dsc, s_face_copy, px);
         lv_image_set_src(s_face, &s_face_dsc);
         lv_image_cache_drop(&s_face_dsc);
         lv_obj_set_size(s_face, px, px);

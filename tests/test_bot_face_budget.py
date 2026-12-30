@@ -27,6 +27,14 @@ def main() -> None:
     expect("LVGL runs below the voice task", "NULL, 5, &s_voice_task" in voice)
     expect("LVGL runs below the websocket task", "WS_TASK_PRIO 4" in voice)
     expect("AFE stays on the other core above LVGL", "afe_perferred_priority = 5" in audio and "afe_perferred_core = 1" in audio)
+    task = eyes.split("static void ui_task", 1)[1]
+    lock_at = task.find("bsp_display_lock")
+    expect("display refresh callbacks are registered under the LVGL lock",
+           lock_at >= 0 and task.find("lv_display_add_event_cb") > lock_at and
+           task.find("apply_orientation") > lock_at and task.find("hook_touch_count") > lock_at)
+    expect("the face draws a private avatar copy",
+           "bot_store_copy_face" in ui and "bot_store_copy_ring" in ui and
+           "bot_store_face_pixels" not in ui and "bot_store_ring_pixels" not in ui)
     if FAILED:
         raise SystemExit(1)
     print("bot face budget checks passed")

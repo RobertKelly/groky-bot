@@ -53,7 +53,7 @@ moves the highlight and press selects. Stock 4C and 3.4C boards have no
 encoder.
 
 When a bot with an avatar is selected, that circular avatar is decoded
-once at its final size and drawn still. The rim pulses with the speaker
+once at its final size, copied for the face, and drawn still. The rim pulses with the speaker
 while talking, glows with the mic while listening, and shows a thinking
 arc. Idle keeps a slow rim breathe. Switching bots crossfades the new
 face once. Groky keeps the usual eyes. A bot with no avatar keeps the
