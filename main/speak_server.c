@@ -86,10 +86,14 @@ static void apply_cue(const cJSON *root);
 
 static esp_err_t health_get(httpd_req_t *req)
 {
-    char body[HEALTH_JSON_MAX];
+    char *body = heap_caps_malloc(HEALTH_JSON_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     voice_timing_snap_t timing;
     audio_playback_stats_t play;
     health_voice_t voice;
+    esp_err_t err;
+    if (body == NULL) {
+        return send_json(req, "500 Internal Server Error", "{\"ok\":false}");
+    }
     voice_timing_snapshot(&timing);
     audio_pipeline_playback_stats(&play);
     memset(&voice, 0, sizeof(voice));
@@ -110,12 +114,15 @@ static esp_err_t health_get(httpd_req_t *req)
     voice.i2s_timeouts = play.i2s_timeouts;
     voice.i2s_fails = play.i2s_fails;
     voice.input_transport = voice_client_input_transport();
-    if (health_json(body, sizeof(body), reset_reason_last(), reset_reason_uptime_s(), ota_health_last_rollback(),
+    if (health_json(body, HEALTH_JSON_MAX, reset_reason_last(), reset_reason_uptime_s(), ota_health_last_rollback(),
                     tailnet_link_status(), tailnet_start_attempts(), ota_update_last_error(),
                     ota_update_stage_status(), &voice) < 0) {
+        free(body);
         return send_json(req, "500 Internal Server Error", "{\"ok\":false}");
     }
-    return send_json(req, "200 OK", body);
+    err = send_json(req, "200 OK", body);
+    free(body);
+    return err;
 }
 
 static esp_err_t read_body(httpd_req_t *req, char *buf, size_t cap, int *out_len)

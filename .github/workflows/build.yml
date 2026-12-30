@@ -154,6 +154,7 @@ jobs:
                 mkdir -p "$dist_dir"
                 cp "$build_dir/groky-flash.bin" "$build_dir/bootloader/bootloader.bin" "$build_dir/partition_table/partition-table.bin" "$build_dir/ota_data_initial.bin" "$build_dir/groky.bin" "$build_dir/srmodels/srmodels.bin" "$factory_bin" "$build_dir/flasher_args.json" "$build_dir/flash_args" assets/storage.bin "$dist_dir/"
                 mv "$dist_dir/groky_factory.bin" "$dist_dir/factory.bin"
+                cp "$build_dir/groky.elf" "$build_dir/groky.map" "$dist_dir/"
               }
 
               cd /project
@@ -164,11 +165,13 @@ jobs:
               restore_or_build_factory /project sdkconfig.defaults build sdkconfig
               python3 tools/check_hosted_mempool.py
               pack_variant build factory/build/groky_factory.bin /project/dist/groky-esp32p4
+              (cd /project/dist/groky-esp32p4 && zip -q groky-elf.zip groky.elf groky.map)
 
               idf.py -B build-34c -D SDKCONFIG=sdkconfig.34c -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.34c" set-target esp32p4
               idf.py -B build-34c -D SDKCONFIG=sdkconfig.34c -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.34c" build
               restore_or_build_factory /project "sdkconfig.defaults;sdkconfig.defaults.34c" build-34c sdkconfig.34c
               pack_variant build-34c factory/build-34c/groky_factory.bin /project/dist/groky-esp32p4-34c
+              (cd /project/dist/groky-esp32p4-34c && zip -q groky-elf.zip groky.elf groky.map)
               chmod -R a+rwX /project/dist /project/assets
               rm -rf /project/build /project/build-34c /project/factory/build /project/factory/build-34c /project/managed_components /project/factory/managed_components
 
@@ -319,6 +322,7 @@ jobs:
           cp dist/groky-esp32p4/factory.bin "$OUT/factory.bin"
           cp dist/groky-esp32p4/srmodels.bin "$OUT/srmodels.bin"
           cp dist/groky-esp32p4/storage.bin "$OUT/storage.bin"
+          cp dist/groky-esp32p4/groky-elf.zip "$OUT/groky-elf.zip"
           cp dist/groky-esp32p4-34c/groky.bin "$OUT/groky-34c.bin"
           cp dist/groky-esp32p4-34c/groky-flash.bin "$OUT/groky-34c-flash.bin"
           cp dist/groky-esp32p4-34c/bootloader.bin "$OUT/bootloader-34c.bin"
@@ -327,6 +331,7 @@ jobs:
           cp dist/groky-esp32p4-34c/factory.bin "$OUT/factory-34c.bin"
           cp dist/groky-esp32p4-34c/srmodels.bin "$OUT/srmodels-34c.bin"
           cp dist/groky-esp32p4-34c/storage.bin "$OUT/storage-34c.bin"
+          cp dist/groky-esp32p4-34c/groky-elf.zip "$OUT/groky-34c-elf.zip"
           python3 tools/check_image_sizes.py --app "$OUT/groky.bin" --factory "$OUT/factory.bin" --model "$OUT/srmodels.bin"
           python3 tools/check_image_sizes.py --app "$OUT/groky-34c.bin" --factory "$OUT/factory-34c.bin" --model "$OUT/srmodels-34c.bin"
           SIZE=$(stat -c %s "$OUT/groky.bin")
@@ -415,6 +420,7 @@ jobs:
             "dist/release/factory.bin"
             "dist/release/srmodels.bin"
             "dist/release/storage.bin"
+            "dist/release/groky-elf.zip"
             "dist/release/flash_args"
             "dist/release/flash-manifest.json"
             "dist/release/groky-34c.bin"
@@ -427,6 +433,7 @@ jobs:
             "dist/release/factory-34c.bin"
             "dist/release/srmodels-34c.bin"
             "dist/release/storage-34c.bin"
+            "dist/release/groky-34c-elf.zip"
             "dist/release/flash_args-34c"
             "dist/release/flash-manifest-34c.json"
           )

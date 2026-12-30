@@ -54,7 +54,7 @@ Admin routes reject callers that are not on the tailnet before any token is acce
 - The recovery app in `factory/` opens an open SoftAP and ships with the default proof of possession `groky`. `POST /ota` on that app accepts any `https` URL after the PoP check.
 - First-boot provisioning uses an open SoftAP and plain HTTP. `POST /provision` accepts `X-Groky-Pop` or form `pop`. Release images keep the default PoP `groky`.
 - `POST /speak` is reachable on the LAN over plain HTTP, so a stored or compiled speak token can be observed on that network.
-- `GET /health` needs no authentication and reports tailnet and OTA status, plus the last 20 wake and session-start events.
+- `GET /health` needs no authentication and reports tailnet and OTA status, the last 20 wake and session-start events, whether that history spans a reboot, and the last crash summary (reset reason, panic string, task, PC, and backtrace addresses).
 - Optional one-way chip hardening, not enabled in this tree: flash encryption, NVS encryption with an HMAC eFuse key, and Secure Boot v2.
 
 ## Reporting a problem

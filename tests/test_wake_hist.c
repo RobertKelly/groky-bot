@@ -152,6 +152,41 @@ int main(void)
     expect("a null json buffer is refused", wake_hist_json_array(NULL, 16) < 0);
 
     wake_hist_reset();
+    expect("history does not span a reboot after reset", wake_hist_spans_reboot() == 0);
+    wake_hist_set_clock(1700000500, 11000);
+    wake_hist_add(WAKE_HIST_WAKE, "Hey Groky", 980, 965, 960, 0);
+    wake_hist_add(WAKE_HIST_TAP, NULL, 0, 0, 0, 0);
+    {
+        unsigned char blob[4096];
+        unsigned char bad[4096];
+        int packed = wake_hist_pack(blob, sizeof(blob));
+        expect("packed history fits the store", packed > 0 && (size_t)packed == wake_hist_store_bytes() &&
+                                                    (size_t)packed <= sizeof(blob));
+        wake_hist_reset();
+        expect("reset clears packed history from the live ring", wake_hist_count() == 0);
+        expect("unpack restores the packed history", packed > 0 && wake_hist_unpack(blob, (size_t)packed) == 0);
+        n = wake_hist_snapshot(snap, WAKE_HIST_CAP);
+        expect("restored history keeps both events newest first",
+               n == 2 && snap[0].kind == WAKE_HIST_TAP && snap[1].kind == WAKE_HIST_WAKE &&
+                   strcmp(snap[1].label, "Hey Groky") == 0);
+        expect("restored history reports that it spans a reboot", wake_hist_spans_reboot() == 1);
+        memcpy(bad, blob, (size_t)packed);
+        bad[packed - 1] ^= 0xff;
+        expect("a corrupt packed history is rejected", wake_hist_unpack(bad, (size_t)packed) < 0);
+        expect("a short packed history is rejected", wake_hist_unpack(blob, 8) < 0);
+        expect("rejected unpack leaves the restored history in place", wake_hist_count() == 2);
+        wake_hist_boot();
+        expect("boot keeps a valid retained history and marks the reboot",
+               wake_hist_count() == 2 && wake_hist_spans_reboot() == 1);
+        wake_hist_reset();
+        memset(blob, 0, sizeof(blob));
+        expect("boot after a cold clear starts empty", wake_hist_unpack(blob, wake_hist_store_bytes()) < 0);
+        wake_hist_boot();
+        expect("boot with no retained history stays empty",
+               wake_hist_count() == 0 && wake_hist_spans_reboot() == 0);
+    }
+
+    wake_hist_reset();
     expect("writer thread starts", pthread_create(&tw, NULL, writer, NULL) == 0);
     expect("reader thread starts", pthread_create(&tr, NULL, reader, NULL) == 0);
     pthread_join(tw, NULL);

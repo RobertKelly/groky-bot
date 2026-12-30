@@ -2,7 +2,7 @@
 
 Groky wakes with microWakeWord (v2 manifest format) on TFLite Micro. The phrases are "Hey Groky" and "Hey Grok Bot". An optional third model can add "Hey Grok". MultiNet7 stays loaded for offline commands.
 
-`GET /health` includes `"wakes"`: the last 20 session starts and wake-word near misses, newest first. Each entry has `kind` (`wake`, `followup`, `tap`, `barge`, `command`, or `other`), the model `label` when a wake word fired, `peak` / `avg` / `cutoff` in thousandths, `epoch` (0 until SNTP), `uptime_ms`, and `near_miss`. A near miss is a window average at least 85% of that model's cutoff that did not fire. The history lives in RAM only.
+`GET /health` includes `"wakes"`: the last 20 session starts and wake-word near misses, newest first. Each entry has `kind` (`wake`, `followup`, `tap`, `barge`, `command`, or `other`), the model `label` when a wake word fired, `peak` / `avg` / `cutoff` in thousandths, `epoch` (0 until SNTP), `uptime_ms`, and `near_miss`. A near miss is a window average at least 85% of that model's cutoff that did not fire. The history is kept in retained RAM with a magic value and checksum, so it survives a panic or software reset. A cold power-on may clear it. `"wakes_span_reboot"` is true when the list still includes events from before that reboot.
 
 The models live in `assets/wake/` as a `.tflite` file plus a matching `.json` manifest. The firmware links those files into the application image. Cutoff, sliding window, tensor arena, and the spoken label all come from the manifest. Menuconfig does not override them.
 
