@@ -58,8 +58,9 @@
 #include "handoff_pace.h"
 #include "handoff_ack.h"
 #include "wake_hist.h"
+#include "bot_store.h"
 
-#define SESSION_JSON_MAX 8192
+#define SESSION_JSON_MAX 12288
 #define ASK_TEXT_MAX 1400
 
 typedef enum {
@@ -124,6 +125,7 @@ static volatile bool s_send_busy;
 static volatile bool s_connected;
 static volatile bool s_session_ready;
 static volatile bool s_session_update_sent;
+static volatile bool s_persona_refresh;
 static volatile bool s_uplink_on;
 static volatile bool s_awaiting_answer;
 static volatile bool s_answer_playing;
@@ -716,6 +718,14 @@ static void queue_voice_update(const char *canon)
     }
 }
 
+void voice_client_refresh_session(void)
+{
+    s_persona_refresh = true;
+    if (s_voice_task != NULL) {
+        xTaskNotifyGive(s_voice_task);
+    }
+}
+
 bool voice_client_set_voice(const char *name)
 {
     const char *canon = voice_prefs_canonical(name);
@@ -922,7 +932,7 @@ static void post_tool(const tool_job_t *job)
     } else if (job->kind == JOB_ASK) {
         fallback = VOICE_PERSONA_ASK_FAILED;
         speak_handoff_ack(job->text);
-        response = local_mode_grokbot_ask(job->call_id, job->text, &status);
+        response = local_mode_grokbot_ask_bot(job->call_id, job->text, bot_store_webhook_bot(), &status);
         if (response != NULL) {
             ESP_LOGI(TAG, "ask sent to Grok Bot, status %d", status);
         } else {
@@ -1190,6 +1200,25 @@ static void handle_tool(const char *name, const char *call_id, const cJSON *args
         if (!enqueue_job(job)) {
             queue_function_result(call_id, "That did not work. Say that briefly.");
         }
+        return;
+    }
+    if (strcmp(name, "talk_to_bot") == 0) {
+        const cJSON *who = args != NULL ? cJSON_GetObjectItemCaseSensitive(args, "name") : NULL;
+        if (!cJSON_IsString(who) || who->valuestring == NULL || who->valuestring[0] == '\0') {
+            who = args != NULL ? cJSON_GetObjectItemCaseSensitive(args, "bot") : NULL;
+        }
+        if (!cJSON_IsString(who) || who->valuestring == NULL || !bot_store_select_spoken(who->valuestring)) {
+            queue_function_result(call_id, "I could not find that bot. Say that briefly.");
+            return;
+        }
+        voice_client_refresh_session();
+        queue_function_result(call_id, "Switched. Speak as that bot from now on.");
+        return;
+    }
+    if (strcmp(name, "back_to_groky") == 0) {
+        (void)bot_store_select_spoken("Groky");
+        voice_client_refresh_session();
+        queue_function_result(call_id, "Back to Groky.");
         return;
     }
     if (strcmp(name, "control_home") == 0 || strcmp(name, "show_dial") == 0) {
@@ -1609,6 +1638,52 @@ static void add_bot_tools(cJSON *session)
     append_rules(session, base, extras.rules, extras.rule_count);
 }
 
+static void add_picker_tools(cJSON *session)
+{
+    char extra[BOT_INSTR_MAX];
+    cJSON *tools;
+    cJSON *ins;
+    const char *base;
+    char *merged;
+    size_t n;
+    if (!cJSON_IsObject(session)) {
+        return;
+    }
+    tools = cJSON_GetObjectItemCaseSensitive(session, "tools");
+    if (!cJSON_IsArray(tools)) {
+        tools = cJSON_AddArrayToObject(session, "tools");
+    }
+    if (!session_has_tool(tools, "talk_to_bot")) {
+        add_tool_json(tools, "talk_to_bot",
+                      "Switch Groky to another bot so the live voice session talks as that bot. "
+                      "Use it when the person says talk to a bot by name or alias.",
+                      "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\","
+                      "\"description\":\"Bot name, alias or id.\"}},\"required\":[\"name\"]}");
+    }
+    if (!session_has_tool(tools, "back_to_groky")) {
+        add_tool_json(tools, "back_to_groky",
+                      "Switch the live voice session back to Groky.",
+                      "{\"type\":\"object\",\"properties\":{}}");
+    }
+    if (bot_store_instructions(extra, sizeof(extra)) <= 0 || extra[0] == '\0') {
+        return;
+    }
+    ins = cJSON_GetObjectItemCaseSensitive(session, "instructions");
+    base = cJSON_IsString(ins) && ins->valuestring != NULL ? ins->valuestring : "";
+    if (strstr(base, extra) != NULL) {
+        return;
+    }
+    n = strlen(base) + strlen(extra) + 1;
+    merged = malloc(n);
+    if (merged == NULL) {
+        return;
+    }
+    snprintf(merged, n, "%s%s", base, extra);
+    cJSON_DeleteItemFromObjectCaseSensitive(session, "instructions");
+    cJSON_AddStringToObject(session, "instructions", merged);
+    free(merged);
+}
+
 static char *tune_session_json(char *json)
 {
     cJSON *root;
@@ -1631,6 +1706,7 @@ static char *tune_session_json(char *json)
     add_timer_instructions(session);
     add_local_tools(session);
     add_bot_tools(session);
+    add_picker_tools(session);
     log_session_offer(session);
     log_session_payload(root);
     printed = cJSON_PrintUnformatted(root);
@@ -3342,6 +3418,19 @@ void voice_client_prefetch_token(void)
     (void)fetch_token_direct(&no_key);
 }
 
+static void maybe_refresh_session(void)
+{
+    char *json;
+    if (!s_persona_refresh || !s_session_ready) {
+        return;
+    }
+    s_persona_refresh = false;
+    json = tune_session_json(build_session_update());
+    if (json != NULL) {
+        queue_json(json);
+    }
+}
+
 static void drain_outbound(void)
 {
     char *json = NULL;
@@ -4088,6 +4177,7 @@ static void voice_task(void *arg)
             if (s_session_ready) {
                 still_working_tick();
                 deliver_deferred_spoken();
+                maybe_refresh_session();
                 drain_outbound();
             }
             drain_uplink();

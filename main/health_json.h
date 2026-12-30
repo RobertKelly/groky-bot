@@ -20,6 +20,7 @@ typedef struct {
     unsigned i2s_timeouts;
     unsigned i2s_fails;
     const char *input_transport;
+    const char *selected_bot;
 } health_voice_t;
 
 #define HEALTH_JSON_MAX 7168

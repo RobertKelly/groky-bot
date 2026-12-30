@@ -108,6 +108,7 @@ C_TESTS = [
     (["tests/test_local_settings.c", "main/local_settings.c", "main/tool_plan.c"], ["-Wextra"]),
     (["tests/test_local_bots.c", "main/local_bots.c", "main/tool_plan.c", "main/local_settings.c"],
      ["-Wextra"]),
+    (["tests/test_bot_registry.c", "main/bot_registry.c", "main/tool_plan.c"], ["-Wextra", "-lm"]),
     (["tests/test_tz_setting.c", "main/tz_setting.c", "main/tz_table.c"], ["-Wextra"]),
 ]
 

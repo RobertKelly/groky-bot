@@ -32,6 +32,7 @@
 #include "esp_app_desc.h"
 #include "groky_version.h"
 #include "version_json.h"
+#include "bot_store.h"
 
 static const char *TAG = "groky";
 
@@ -119,6 +120,7 @@ void app_main(void)
     wake_hist_boot();
     voice_client_load_voice();
     storage_mount();
+    bot_store_init();
     key_store_init(); /* tailnet key setup: status + setup token only */
     local_mode_init(); /* notes_local (default off: notes kept by Grok Bot) */
     tz_setting_init(); /* saved time zone into TZ before the face, alarms and audio start */

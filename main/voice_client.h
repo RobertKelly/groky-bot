@@ -70,6 +70,7 @@ const char *voice_client_get_voice(void);
 /* Validate case-insensitively against the 28 built-in voices, save to NVS,
  * and send a mid-session session.update when connected. */
 bool voice_client_set_voice(const char *name);
+void voice_client_refresh_session(void);
 /* Cycle to the next voice in the 28-voice list, persist, and apply live. */
 const char *voice_client_next_voice(void);
 const char *voice_client_input_transport(void);

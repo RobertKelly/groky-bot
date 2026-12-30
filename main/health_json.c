@@ -12,6 +12,7 @@ int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s,
     int n;
     const char *trigger = "none";
     const char *input = "json";
+    const char *selected_bot = "groky";
     int token_ms = 0;
     int dns_ms = 0;
     int tcp_ms = 0;
@@ -53,6 +54,9 @@ int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s,
         if (voice->input_transport != NULL && voice->input_transport[0] != '\0') {
             input = voice->input_transport;
         }
+        if (voice->selected_bot != NULL && voice->selected_bot[0] != '\0') {
+            selected_bot = voice->selected_bot;
+        }
         token_ms = voice->token_ms;
         dns_ms = voice->dns_ms;
         tcp_ms = voice->tcp_ms;
@@ -75,10 +79,10 @@ int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s,
                  "\"timing\":{\"trigger\":\"%s\",\"token_ms\":%d,\"dns_ms\":%d,\"tcp_ms\":%d,\"tls_ms\":%d,"
                  "\"tls_resumed\":%d,\"ws_ms\":%d,\"update_ms\":%d,\"ready_ms\":%d,\"first_mic_ms\":%d,"
                  "\"first_play_ms\":%d},\"playback\":{\"underruns\":%u,\"ring_low_ms\":%u,\"high_ms\":%u,"
-                 "\"i2s_timeouts\":%u,\"i2s_fails\":%u},\"input_transport\":\"%s\"}",
+                 "\"i2s_timeouts\":%u,\"i2s_fails\":%u},\"input_transport\":\"%s\",\"selected_bot\":\"%s\"}",
                  last_reset_reason, uptime_s, last_rollback, tailnet, tailnet_attempts, last_ota_error, ota_stage,
                  trigger, token_ms, dns_ms, tcp_ms, tls_ms, tls_resumed, ws_ms, update_ms, ready_ms, first_mic_ms,
-                 first_play_ms, underruns, ring_low_ms, high_ms, i2s_timeouts, i2s_fails, input);
+                 first_play_ms, underruns, ring_low_ms, high_ms, i2s_timeouts, i2s_fails, input, selected_bot);
     if (n < 0 || (size_t)n >= cap) {
         out[0] = '\0';
         return -1;

@@ -90,8 +90,8 @@ Tests: `tests/test_local_settings.c`.
 
 ## 4. Named bots straight to Grok Bot
 
-Grok Bot is the main point for named bots: it knows which bots exist and
-answers for them. Groky stores no bot list.
+Grok Bot still answers named-bot asks. Groky also keeps a synced bot
+list for the picker and the live voice session ([BOTS.md](BOTS.md)).
 
 ### Voice tools
 
@@ -121,8 +121,9 @@ post as `ask_grok_bot` (`local_mode_grokbot_ask_bot`, shared
 All four are asks: a 2xx gets the same "pending" ack as `ask_grok_bot`
 (`local_mode_ask_ack`), `s_awaiting_answer` is set, no extra reply is asked
 for, and the answer is spoken when Grok Bot posts to
-`POST /v1/grokbot/callback`. Nothing about bots is saved on Groky:
-`set_default_bot` is only a request to Grok Bot.
+`POST /v1/grokbot/callback`. The named-bot tools do not save a default
+bot on Groky: `set_default_bot` is only a request to Grok Bot. The picker
+list is a separate store ([BOTS.md](BOTS.md)).
 
 **When it fails:** if the direct route is not ready (no keys, no tailnet)
 or the post fails (transport error or non-2xx), the model hears "That did

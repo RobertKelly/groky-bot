@@ -35,6 +35,8 @@
 #include "voice_client.h"
 #include "voice_turn.h"
 #include "wake_hist.h"
+#include "bot_registry.h"
+#include "bot_store.h"
 
 static const char *TAG = "face";
 /* Face UX */
@@ -85,6 +87,7 @@ static lv_obj_t *s_flash_box;
 static bool s_ui;
 
 static bool g_down;
+static bool g_picker_touch;
 static int g_x0, g_y0, g_x, g_y;
 static int64_t g_down_us;
 static bool g_long;
@@ -523,11 +526,18 @@ static void gesture_tick(bool down, int x, int y)
         face_ux_volume_done(out.volume);
     }
     if ((out.flags & TG_F_SINGLE) != 0 && now >= s_tap_guard_us) {
-        /* No second tap inside 350 ms: an ordinary tap. */
-        handle_tap();
+        if (bot_picker_ui_open_now() || g_picker_touch) {
+            if (bot_picker_ui_open_now()) {
+                bot_picker_ui_tick(now / 1000, false, s_tg.tap_x, s_tg.tap_y, true, 0, 0, true);
+            }
+            g_picker_touch = false;
+        } else {
+            handle_tap();
+        }
     }
     if (down && !g_down) {
         g_down = true;
+        g_picker_touch = bot_picker_ui_open_now();
         g_x0 = g_x = x;
         g_y0 = g_y = y;
         g_down_us = now;
@@ -571,7 +581,23 @@ static void gesture_tick(bool down, int x, int y)
         face_player_touch(g_x, g_y);
         face_swipe_t swipe = s_lv_swipe != FACE_SWIPE_NONE ? s_lv_swipe : face_swipe_from_delta(dx, dy);
         s_lv_swipe = FACE_SWIPE_NONE;
+        if (bot_picker_ui_open_now() || g_picker_touch) {
+            if (bot_picker_ui_open_now()) {
+                bot_picker_ui_tick(now / 1000, false, g_x, g_y, true, dx, dy, face_swipe_is_tap(swipe));
+            }
+            g_picker_touch = false;
+            tg_cancel_wait(&s_tg);
+            g_cancel_press = false;
+            return;
+        }
         if (!face_swipe_is_tap(swipe)) {
+            if (bot_picker_top_swipe(g_y0, dx, dy)) {
+                bot_picker_ui_open();
+                g_picker_touch = true;
+                tg_cancel_wait(&s_tg);
+                g_cancel_press = false;
+                return;
+            }
             apply_swipe_look(swipe);
             tg_cancel_wait(&s_tg);
             g_cancel_press = false;
@@ -773,6 +799,8 @@ void face_ui_tick(void)
     }
     if (!ota_update_holds_screen()) {
         gesture_tick(down, x, y);
+        bot_picker_ui_tick(esp_timer_get_time() / 1000, down, x, y, false, 0, 0, false);
+        bot_face_ui_tick(s_voice_state);
         paint_overlays();
     } else {
         for (int i = 0; i < MAX_TIMERS; i++) {

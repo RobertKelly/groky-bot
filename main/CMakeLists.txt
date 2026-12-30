@@ -173,6 +173,10 @@ idf_component_register(
         "ota_health_esp.c"
         "face_cue.c"
         "face_overlay.c"
+        "bot_registry.c"
+        "bot_avatar.c"
+        "bot_store.c"
+        "bot_picker_ui.c"
     INCLUDE_DIRS "."
     EMBED_FILES
         "../assets/sounds/wake.adpcm"

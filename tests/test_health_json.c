@@ -38,6 +38,7 @@ int main(void)
                                                   strstr(body, "\"first_mic_ms\":0") != NULL);
     expect("health json reports empty playback", strstr(body, "\"underruns\":0") != NULL);
     expect("health json reports an empty wake history", strstr(body, "\"wakes\":[]") != NULL);
+    expect("health json reports Groky as the selected bot", strstr(body, "\"selected_bot\":\"groky\"") != NULL);
     expect("health json reports that wake history does not span a reboot",
            strstr(body, "\"wakes_span_reboot\":false") != NULL);
     expect("health json reports a null last crash when none is stored", strstr(body, "\"last_crash\":null") != NULL);

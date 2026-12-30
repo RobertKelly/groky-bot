@@ -20,6 +20,10 @@ This repository includes or links the following third-party software components:
 - **BLAKE2s** (`blake2s.c`) — Based on RFC 7693 reference implementation, IETF Trust BSD License.
 - **NaCl Box** (`nacl_box.c`) — Based on TweetNaCl (public domain).
 
+## Vendored in `main/`
+
+- **stb_image** (`main/stb_image.h`) — public domain image decoder from nothings.org/stb, used for bot avatars.
+
 ## ESP-IDF Managed Components (`main/idf_component.yml`)
 
 - **ESP-IDF** (Espressif Systems) — Apache-2.0.
