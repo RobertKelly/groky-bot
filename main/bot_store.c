@@ -27,8 +27,8 @@ static const char *TAG = "bots";
 static SemaphoreHandle_t s_mu;
 static portMUX_TYPE s_mu_init = portMUX_INITIALIZER_UNLOCKED;
 static bot_registry_t *s_reg;
-static uint16_t *s_face;
-static uint16_t *s_ring[BOT_REG_MAX];
+static uint8_t *s_face;
+static uint8_t *s_ring[BOT_REG_MAX];
 static int s_face_px;
 static int s_ring_px;
 static bool s_dirty;
@@ -211,7 +211,7 @@ static esp_err_t rename_job(void *arg)
 typedef struct {
     const uint8_t *src;
     size_t n;
-    uint16_t *dst;
+    uint8_t *dst;
     int px;
     bool ok;
     SemaphoreHandle_t done;
@@ -225,7 +225,7 @@ static void decode_task(void *arg)
     vTaskDelete(NULL);
 }
 
-static bool decode_pixels(const uint8_t *src, size_t n, uint16_t *dst, int px)
+static bool decode_pixels(const uint8_t *src, size_t n, uint8_t *dst, int px)
 {
     decode_job_t job = {
         .src = src,
@@ -254,20 +254,20 @@ static bool decode_slot(int index)
     uint8_t *raw;
     size_t n = 0;
     const bot_entry_t *bot;
-    int face_px = GROKY_PANEL_PX;
+    int face_px = s_face_px > 0 ? s_face_px : GROKY_PANEL_PX;
     int ring_px = GROKY_PX(BOT_RING_PX);
     if (s_reg == NULL || index < 0 || index >= s_reg->count) {
         return false;
     }
     bot = &s_reg->bots[index];
     if (s_ring[index] == NULL) {
-        s_ring[index] = psram((size_t)ring_px * (size_t)ring_px * sizeof(uint16_t));
+        s_ring[index] = psram(bot_avatar_bytes(ring_px));
     }
     if (s_ring[index] != NULL) {
-        bot_avatar_placeholder(s_ring[index], ring_px, 0x0000, 0x4A69, bot->name[0]);
+        bot_avatar_placeholder(s_ring[index], ring_px, bot->name[0]);
     }
     if (index == s_reg->selected && s_face != NULL) {
-        bot_avatar_placeholder(s_face, face_px, 0x0000, 0x4A69, bot->name[0]);
+        bot_avatar_placeholder(s_face, face_px, bot->name[0]);
     }
     if (!bot->has_avatar) {
         return true;
@@ -294,8 +294,11 @@ static bool decode_slot(int index)
 static void ensure_face_buf(void)
 {
     size_t bytes;
-    s_face_px = GROKY_PANEL_PX;
-    bytes = (size_t)s_face_px * (size_t)s_face_px * sizeof(uint16_t);
+    s_face_px = GROKY_PANEL_PX - GROKY_PX(36);
+    if (s_face_px < 64) {
+        s_face_px = GROKY_PANEL_PX;
+    }
+    bytes = bot_avatar_bytes(s_face_px);
     if (s_face == NULL) {
         s_face = psram(bytes);
     }
@@ -315,7 +318,7 @@ static bool decode_selected_face(void)
     if (bot == NULL) {
         return false;
     }
-    bot_avatar_placeholder(s_face, s_face_px, 0x0000, 0x4A69, bot->name[0]);
+    bot_avatar_placeholder(s_face, s_face_px, bot->name[0]);
     if (!bot->has_avatar) {
         s_dirty = true;
         return true;
@@ -338,7 +341,6 @@ static bool decode_selected_face(void)
 
 static void refresh_images(void)
 {
-    s_face_px = GROKY_PANEL_PX;
     s_ring_px = GROKY_PX(BOT_RING_PX);
     ensure_face_buf();
     for (int i = 0; i < BOT_REG_MAX; i++) {
@@ -783,9 +785,9 @@ int bot_store_instructions(char *out, size_t cap)
     return n;
 }
 
-const uint16_t *bot_store_face_pixels(int *px)
+const uint8_t *bot_store_face_pixels(int *px)
 {
-    const uint16_t *p;
+    const uint8_t *p;
     if (!lock()) {
         return NULL;
     }
@@ -801,9 +803,9 @@ const uint16_t *bot_store_face_pixels(int *px)
     return p;
 }
 
-const uint16_t *bot_store_ring_pixels(int index, int *px)
+const uint8_t *bot_store_ring_pixels(int index, int *px)
 {
-    const uint16_t *p = NULL;
+    const uint8_t *p = NULL;
     if (!lock()) {
         return NULL;
     }

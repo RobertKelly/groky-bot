@@ -116,6 +116,7 @@ static esp_err_t health_get(httpd_req_t *req)
     voice.i2s_fails = play.i2s_fails;
     voice.input_transport = voice_client_input_transport();
     voice.selected_bot = bot_store_selected_id();
+    voice.last_session_error = voice_client_last_session_error();
     if (health_json(body, HEALTH_JSON_MAX, reset_reason_last(), reset_reason_uptime_s(), ota_health_last_rollback(),
                     tailnet_link_status(), tailnet_start_attempts(), ota_update_last_error(),
                     ota_update_stage_status(), &voice) < 0) {

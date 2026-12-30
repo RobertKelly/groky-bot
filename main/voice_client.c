@@ -59,8 +59,9 @@
 #include "handoff_ack.h"
 #include "wake_hist.h"
 #include "bot_store.h"
+#include "voice_rx.h"
 
-#define SESSION_JSON_MAX 12288
+#define SESSION_JSON_MAX VOICE_JSON_RX_MAX
 #define ASK_TEXT_MAX 1400
 
 typedef enum {
@@ -107,7 +108,7 @@ static const char *INSTANT_TOOL_CONTRACT = VOICE_PERSONA_INSTANT_CONTRACT;
 static const char *TAG = "voice";
 
 #define OUT_QUEUE_LEN 8
-#define JSON_ACCUM_MAX 8192
+#define JSON_ACCUM_MAX VOICE_JSON_RX_MAX
 #define WS_TASK_PRIO 4
 #define TOKEN_MAX 480
 #define UPLINK_FRAME_BYTES 640
@@ -126,6 +127,7 @@ static volatile bool s_connected;
 static volatile bool s_session_ready;
 static volatile bool s_session_update_sent;
 static volatile bool s_persona_refresh;
+static char s_session_error[192];
 static volatile bool s_uplink_on;
 static volatile bool s_awaiting_answer;
 static volatile bool s_answer_playing;
@@ -2165,6 +2167,20 @@ static const char *event_response_id(const cJSON *root)
     return cJSON_IsString(id) ? id->valuestring : NULL;
 }
 
+static void note_session_error(const char *text)
+{
+    size_t n;
+    if (text == NULL) {
+        text = "";
+    }
+    n = strlen(text);
+    if (n >= sizeof(s_session_error)) {
+        n = sizeof(s_session_error) - 1;
+    }
+    memcpy(s_session_error, text, n);
+    s_session_error[n] = '\0';
+}
+
 static void handle_event_json(const char *json, int len)
 {
     cJSON *root = cJSON_ParseWithLength(json, (size_t)len);
@@ -2215,6 +2231,7 @@ static void handle_event_json(const char *json, int len)
             }
             s_backoff_ms = 500;
             s_listen_now = false;
+            s_session_error[0] = '\0';
             ESP_LOGI(TAG, "session ready");
             if (!s_ready_logged && s_link_attempt_us != 0) {
                 voice_warm_esp_log_ready((esp_timer_get_time() - s_link_attempt_us) / 1000);
@@ -2553,6 +2570,15 @@ static void handle_event_json(const char *json, int len)
                 ESP_LOGE(TAG, "listening error raw: %.400s", raw);
             } else {
                 ESP_LOGE(TAG, "server error raw: %.400s", raw);
+            }
+            {
+                const cJSON *err = cJSON_GetObjectItemCaseSensitive(root, "error");
+                const cJSON *msg = cJSON_IsObject(err) ? cJSON_GetObjectItemCaseSensitive(err, "message") : NULL;
+                if (cJSON_IsString(msg) && msg->valuestring != NULL && msg->valuestring[0] != '\0') {
+                    note_session_error(msg->valuestring);
+                } else {
+                    note_session_error(raw);
+                }
             }
             cJSON_free(raw);
         }
@@ -3246,6 +3272,10 @@ static void ws_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 
     int total = evt->payload_len > 0 ? evt->payload_len : evt->data_len;
     if (total > JSON_ACCUM_MAX) {
+        char why[64];
+        snprintf(why, sizeof(why), "session event too large (%d)", total);
+        note_session_error(why);
+        ESP_LOGW(TAG, "drop json frame of %d bytes, over %d", total, JSON_ACCUM_MAX);
         return;
     }
     if (evt->payload_offset == 0) {
@@ -4158,6 +4188,9 @@ static void voice_task(void *arg)
              * lifetime check waits for ready, and every wake ends in a miss. */
             if (voice_turn_ready_timed_out(s_connected, s_session_ready,
                                            esp_timer_get_time() - s_connected_us)) {
+                if (s_session_error[0] == '\0') {
+                    note_session_error("session ready timeout");
+                }
                 mark_reconnect("session ready timeout");
                 break;
             }
@@ -4694,4 +4727,9 @@ void voice_client_barge_in(const int16_t *pcm, size_t samples)
 const char *voice_client_input_transport(void)
 {
     return voice_uplink_send_binary(&s_up_wire) ? "binary" : "json";
+}
+
+const char *voice_client_last_session_error(void)
+{
+    return s_session_error;
 }

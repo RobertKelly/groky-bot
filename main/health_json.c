@@ -1,9 +1,50 @@
 #include "health_json.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "crash_store.h"
 #include "wake_hist.h"
+
+static int json_escape(char *out, size_t cap, const char *src)
+{
+    size_t n = 0;
+    if (out == NULL || cap == 0) {
+        return -1;
+    }
+    if (src == NULL) {
+        src = "";
+    }
+    for (; *src != '\0'; src++) {
+        unsigned char c = (unsigned char)*src;
+        const char *rep = NULL;
+        char hex[7];
+        if (c == '"' || c == '\\') {
+            hex[0] = '\\';
+            hex[1] = (char)c;
+            hex[2] = '\0';
+            rep = hex;
+        } else if (c < 0x20) {
+            snprintf(hex, sizeof(hex), "\\u%04x", c);
+            rep = hex;
+        }
+        if (rep != NULL) {
+            size_t r = strlen(rep);
+            if (n + r >= cap) {
+                return -1;
+            }
+            memcpy(out + n, rep, r);
+            n += r;
+        } else {
+            if (n + 1 >= cap) {
+                return -1;
+            }
+            out[n++] = (char)c;
+        }
+    }
+    out[n] = '\0';
+    return (int)n;
+}
 
 int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s, const char *last_rollback,
                 const char *tailnet, int tailnet_attempts, const char *last_ota_error, const char *ota_stage,
@@ -13,6 +54,8 @@ int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s,
     const char *trigger = "none";
     const char *input = "json";
     const char *selected_bot = "groky";
+    const char *last_session_error = "";
+    char session_error[384];
     int token_ms = 0;
     int dns_ms = 0;
     int tcp_ms = 0;
@@ -57,6 +100,9 @@ int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s,
         if (voice->selected_bot != NULL && voice->selected_bot[0] != '\0') {
             selected_bot = voice->selected_bot;
         }
+        if (voice->last_session_error != NULL) {
+            last_session_error = voice->last_session_error;
+        }
         token_ms = voice->token_ms;
         dns_ms = voice->dns_ms;
         tcp_ms = voice->tcp_ms;
@@ -73,16 +119,22 @@ int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s,
         i2s_timeouts = voice->i2s_timeouts;
         i2s_fails = voice->i2s_fails;
     }
+    if (json_escape(session_error, sizeof(session_error), last_session_error) < 0) {
+        out[0] = '\0';
+        return -1;
+    }
     n = snprintf(out, cap,
                  "{\"ok\":true,\"last_reset_reason\":%d,\"uptime_s\":%u,\"last_rollback\":\"%s\",\"tailnet\":\"%s\","
                  "\"tailnet_attempts\":%d,\"last_ota_error\":\"%s\",\"ota\":\"%s\","
                  "\"timing\":{\"trigger\":\"%s\",\"token_ms\":%d,\"dns_ms\":%d,\"tcp_ms\":%d,\"tls_ms\":%d,"
                  "\"tls_resumed\":%d,\"ws_ms\":%d,\"update_ms\":%d,\"ready_ms\":%d,\"first_mic_ms\":%d,"
                  "\"first_play_ms\":%d},\"playback\":{\"underruns\":%u,\"ring_low_ms\":%u,\"high_ms\":%u,"
-                 "\"i2s_timeouts\":%u,\"i2s_fails\":%u},\"input_transport\":\"%s\",\"selected_bot\":\"%s\"}",
+                 "\"i2s_timeouts\":%u,\"i2s_fails\":%u},\"input_transport\":\"%s\",\"selected_bot\":\"%s\","
+                 "\"last_session_error\":\"%s\"}",
                  last_reset_reason, uptime_s, last_rollback, tailnet, tailnet_attempts, last_ota_error, ota_stage,
                  trigger, token_ms, dns_ms, tcp_ms, tls_ms, tls_resumed, ws_ms, update_ms, ready_ms, first_mic_ms,
-                 first_play_ms, underruns, ring_low_ms, high_ms, i2s_timeouts, i2s_fails, input, selected_bot);
+                 first_play_ms, underruns, ring_low_ms, high_ms, i2s_timeouts, i2s_fails, input, selected_bot,
+                 session_error);
     if (n < 0 || (size_t)n >= cap) {
         out[0] = '\0';
         return -1;

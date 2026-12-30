@@ -31,11 +31,12 @@ characters, snapshot text up to 1024 characters, list JSON under 16 KiB.
 `updated_epoch` may be omitted; Groky then uses its clock.
 
 `PUT /v1/bots/<id>/avatar` uploads a PNG or JPEG body, at most 256 KB.
-Groky stores the file on LittleFS, decodes a circular RGB565 image, and
+Groky stores the file on LittleFS, decodes a circular image with alpha, and
 returns `{"ok":true,"id":"home-bot","avatar_sha256":"...","bytes":1234}`.
 
 `GET /v1/bots` returns `{"selected":"groky","bots":[...]}` with the same
-fields plus `has_avatar`. `GET /health` also reports `selected_bot`.
+fields plus `has_avatar`. `GET /health` also reports `selected_bot` and
+`last_session_error` (empty when the last session became ready).
 
 The list and avatars live in LittleFS (`/storage/bots.json` and
 `/storage/bots/<id>.img`) and survive reboot. The partition table is
@@ -43,15 +44,18 @@ unchanged.
 
 ## On the glass
 
-A swipe down from the top 60 px opens a ring of avatars with the
-highlighted name in the centre. A swipe that starts in that band does
+A swipe down from the top 60 px opens a ring of circular avatars with the
+highlighted name in the centre. The ring fades in and dims the face.
+A bot with no picture shows its initial on a coloured circle. A swipe that starts in that band does
 not change colour or shape. Tap an avatar to select. Swipe up or 5
 seconds idle closes the picker. If a rotary encoder is present, rotate
 moves the highlight and press selects. Stock 4C and 3.4C boards have no
 encoder.
 
 When a bot with an avatar is selected, that circular avatar fills the
-round face. A rim glow shows listening, thinking and speaking. Groky
+round face, breathes while idle, pulses with the speaker while talking,
+and shows a listening glow or a thinking arc. Switching bots fades the
+new face in. Groky
 keeps the usual eyes. A bot with no avatar keeps the Groky eyes and
 shows the bot name.
 

@@ -33,8 +33,8 @@ bool bot_store_tick(bool talking);
 int bot_store_count(void);
 bool bot_store_copy_entry(int index, bot_entry_t *out);
 int bot_store_instructions(char *out, size_t cap);
-const uint16_t *bot_store_face_pixels(int *px);
-const uint16_t *bot_store_ring_pixels(int index, int *px);
+const uint8_t *bot_store_face_pixels(int *px);
+const uint8_t *bot_store_ring_pixels(int index, int *px);
 bool bot_store_take_dirty(void);
 
 void bot_picker_ui_init(void *screen);

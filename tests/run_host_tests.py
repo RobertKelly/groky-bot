@@ -110,6 +110,10 @@ C_TESTS = [
      ["-Wextra"]),
     (["tests/test_bot_registry.c", "main/bot_registry.c", "main/bot_avatar.c", "main/tool_plan.c"],
      ["-Wextra", "-lm", "-I", "tests/avatar_host"]),
+    (["tests/test_session_rx.c", "main/bot_registry.c", "main/tool_plan.c", "main/voice_persona.c",
+      "main/local_timers.c", "main/local_bots.c", "main/local_settings.c",
+      "managed_components/espressif__cjson/cJSON/cJSON.c"],
+     ["-Wextra", "-lm", "-I", "main", "-I", "managed_components/espressif__cjson/cJSON"]),
     (["tests/test_tz_setting.c", "main/tz_setting.c", "main/tz_table.c"], ["-Wextra"]),
 ]
 

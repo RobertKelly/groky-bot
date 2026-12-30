@@ -253,8 +253,17 @@ static void test_max_list_and_status(void)
 static void test_face_paint_on_change(void)
 {
     bot_face_seen_t seen;
-    uint16_t a[16];
-    uint16_t b[16];
+    uint8_t a[16 * 16 * 3];
+    uint8_t b[16 * 16 * 3];
+    static const uint8_t png[] = {
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x08, 0x08, 0x06, 0x00, 0x00, 0x00, 0xc4, 0x0f, 0xbe,
+        0x8b, 0x00, 0x00, 0x00, 0x1a, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0xf8, 0xcf, 0xc0, 0xc0,
+        0x80, 0x0f, 0x43, 0x88, 0x2d, 0x01, 0xff, 0xb1, 0xe1, 0xa1, 0xa5, 0x00, 0x1f, 0x06, 0x00, 0xb8,
+        0x59, 0x64, 0x51, 0x5f, 0xe9, 0x49, 0xf6, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+        0x42, 0x60, 0x82,
+    };
+    uint8_t decoded[8 * 8 * 3];
     bot_face_seen_init(&seen);
     CHECK(bot_face_seen_update(&seen, BOT_FACE_GROKY, 0, 0, 1, 0, false) == BOT_PAINT_HIDE);
     CHECK(bot_face_seen_update(&seen, BOT_FACE_GROKY, 0, 0, 1, 0, false) == BOT_PAINT_NONE);
@@ -273,11 +282,26 @@ static void test_face_paint_on_change(void)
     CHECK(bot_avatar_rgb565(0xFF, 0xFF, 0xFF) == 0xFFFF);
     CHECK(bot_avatar_rgb565(0x00, 0x00, 0x00) == 0);
     CHECK(bot_avatar_rgb565(0x00, 0xFF, 0xFF) == 0x07FF);
-    bot_avatar_placeholder(a, 4, 0x0000, 0x4A69, 'G');
-    bot_avatar_placeholder(b, 4, 0x0000, 0x4A69, 'G');
+    bot_avatar_placeholder(a, 16, 'G');
+    bot_avatar_placeholder(b, 16, 'G');
     CHECK(memcmp(a, b, sizeof(a)) == 0);
-    CHECK(a[0] == 0x0000);
-    CHECK(a[10] == 0x4A69);
+    CHECK(a[16 * 16 * 2] == 0);
+    CHECK(a[16 * 16 * 2 + 8 * 16 + 8] == 255);
+    {
+        int letter = 0;
+        uint16_t ink = bot_avatar_rgb565(0xF4, 0xF1, 0xEA);
+        for (int i = 0; i < 16 * 16; i++) {
+            if (((uint16_t *)a)[i] == ink) {
+                letter++;
+            }
+        }
+        CHECK(letter > 8);
+    }
+    CHECK(bot_avatar_ink('G') != bot_avatar_ink('A'));
+    CHECK(bot_avatar_decode(png, sizeof(png), decoded, 8));
+    CHECK(decoded[8 * 8 * 2] == 0);
+    CHECK(decoded[8 * 8 * 2 + 4 * 8 + 4] > 200);
+    CHECK(((uint16_t *)decoded)[4 * 8 + 4] == bot_avatar_rgb565(0, 180, 80));
 }
 
 int main(void)

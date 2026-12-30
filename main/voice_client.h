@@ -74,3 +74,4 @@ void voice_client_refresh_session(void);
 /* Cycle to the next voice in the 28-voice list, persist, and apply live. */
 const char *voice_client_next_voice(void);
 const char *voice_client_input_transport(void);
+const char *voice_client_last_session_error(void);

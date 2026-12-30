@@ -39,6 +39,7 @@ int main(void)
     expect("health json reports empty playback", strstr(body, "\"underruns\":0") != NULL);
     expect("health json reports an empty wake history", strstr(body, "\"wakes\":[]") != NULL);
     expect("health json reports Groky as the selected bot", strstr(body, "\"selected_bot\":\"groky\"") != NULL);
+    expect("health json reports an empty last session error", strstr(body, "\"last_session_error\":\"\"") != NULL);
     expect("health json reports that wake history does not span a reboot",
            strstr(body, "\"wakes_span_reboot\":false") != NULL);
     expect("health json reports a null last crash when none is stored", strstr(body, "\"last_crash\":null") != NULL);
@@ -78,6 +79,8 @@ int main(void)
     voice.i2s_timeouts = 1;
     voice.i2s_fails = 0;
     voice.input_transport = "binary";
+    voice.selected_bot = "groky";
+    voice.last_session_error = "bad \"session.update\"";
     n = health_json(body, sizeof(body), 3, 42, "", "connected", 0, "", "idle", &voice);
     expect("health json reports the wake trigger", n > 0 && strstr(body, "\"trigger\":\"wake\"") != NULL);
     expect("health json reports first mic and play", strstr(body, "\"first_mic_ms\":210") != NULL &&
@@ -88,6 +91,8 @@ int main(void)
                                                      strstr(body, "\"ring_low_ms\":15") != NULL &&
                                                      strstr(body, "\"high_ms\":420") != NULL);
     expect("health json reports binary input", strstr(body, "\"input_transport\":\"binary\"") != NULL);
+    expect("health json escapes the last session error",
+           strstr(body, "\"last_session_error\":\"bad \\\"session.update\\\"\"") != NULL);
 
     wake_hist_reset();
     wake_hist_set_clock(1700000400, 9000);
