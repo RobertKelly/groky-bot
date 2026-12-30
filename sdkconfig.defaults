@@ -88,6 +88,7 @@ CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 # CONFIG_ESP_COREDUMP_ENABLE_TO_NONE is not set
 CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
 # CONFIG_ESP_COREDUMP_DATA_FORMAT_BIN is not set
+CONFIG_ESP_COREDUMP_MAX_TASKS_NUM=8
 
 # SoftAP is required by wifi_prov_mgr's softap scheme. The Waveshare
 # station example turns this off; see README.

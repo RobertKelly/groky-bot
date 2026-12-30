@@ -1,3 +1,4 @@
+#include "crash_store.h"
 #include "health_json.h"
 #include "wake_hist.h"
 
@@ -22,6 +23,7 @@ int main(void)
     health_voice_t voice;
     int n;
     wake_hist_reset();
+    crash_store_reset();
     n = health_json(body, sizeof(body), 3, 42, "", "connecting", 1, "", "idle", NULL);
     expect("health json is written", n > 0);
     expect("health json reports ok", strstr(body, "\"ok\":true") != NULL);
@@ -36,6 +38,9 @@ int main(void)
                                                   strstr(body, "\"first_mic_ms\":0") != NULL);
     expect("health json reports empty playback", strstr(body, "\"underruns\":0") != NULL);
     expect("health json reports an empty wake history", strstr(body, "\"wakes\":[]") != NULL);
+    expect("health json reports that wake history does not span a reboot",
+           strstr(body, "\"wakes_span_reboot\":false") != NULL);
+    expect("health json reports a null last crash when none is stored", strstr(body, "\"last_crash\":null") != NULL);
     n = health_json(body, sizeof(body), 3, 42, "tailnet", "connected", 0, "sha_mismatch", "staged", NULL);
     expect("health json reports the last rollback reason", n > 0 && strstr(body, "\"last_rollback\":\"tailnet\"") != NULL);
     expect("health json reports a connected tailnet", strstr(body, "\"tailnet\":\"connected\"") != NULL);
@@ -101,6 +106,46 @@ int main(void)
                strstr(body, "\"cutoff\":960") != NULL);
     expect("health json reports wake timestamps",
            strstr(body, "\"epoch\":1700000400") != NULL && strstr(body, "\"uptime_ms\":9000") != NULL);
+
+    {
+        crash_record_t crash;
+        unsigned char blob[4096];
+        int packed;
+        crash_record_clear(&crash);
+        crash.reset_reason = 4;
+        snprintf(crash.panic_reason, sizeof(crash.panic_reason), "Illegal instruction");
+        snprintf(crash.task, sizeof(crash.task), "wake");
+        crash.pc = 0x4008abcd;
+        crash.backtrace[0] = 0x4008abcd;
+        crash.backtrace[1] = 0x40081234;
+        crash.backtrace_len = 2;
+        snprintf(crash.version, sizeof(crash.version), "v20261230-abcdef0");
+        crash.uptime_s = 77;
+        crash.boot_count = 4;
+        crash.epoch_s = 1700000500;
+        crash.seq = 1;
+        crash_record_seal(&crash);
+        crash_store_set(&crash);
+        packed = wake_hist_pack(blob, sizeof(blob));
+        wake_hist_reset();
+        expect("health test packed wake history", packed > 0 && wake_hist_unpack(blob, (size_t)packed) == 0);
+        n = health_json(body, sizeof(body), 4, 5, "", "connected", 0, "", "idle", NULL);
+        expect("health json keeps existing fields after a crash",
+               n > 0 && strstr(body, "\"ok\":true") != NULL && strstr(body, "\"last_reset_reason\":4") != NULL &&
+                   strstr(body, "\"wakes\":[") != NULL);
+        expect("health json reports that wake history spans a reboot",
+               strstr(body, "\"wakes_span_reboot\":true") != NULL);
+        expect("health json reports last crash panic details",
+               strstr(body, "\"last_crash\":{") != NULL && strstr(body, "\"reset_reason_name\":\"panic\"") != NULL &&
+                   strstr(body, "\"panic_reason\":\"Illegal instruction\"") != NULL &&
+                   strstr(body, "\"task\":\"wake\"") != NULL && strstr(body, "\"pc\":\"0x4008abcd\"") != NULL &&
+                   strstr(body, "\"0x40081234\"") != NULL);
+        expect("health json reports crash version uptime and boot count",
+               strstr(body, "\"version\":\"v20261230-abcdef0\"") != NULL && strstr(body, "\"uptime_s\":77") != NULL &&
+                   strstr(body, "\"boot_count\":4") != NULL);
+        crash_store_reset();
+        wake_hist_reset();
+    }
 
     expect("a short buffer is refused", health_json(body, 8, 1, 1, "", "connecting", 0, "", "idle", NULL) < 0);
     expect("a null buffer is refused", health_json(NULL, 256, 1, 1, "", "connecting", 0, "", "idle", NULL) < 0);

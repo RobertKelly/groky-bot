@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 
+#include "crash_store.h"
 #include "wake_hist.h"
 
 int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s, const char *last_rollback,
@@ -102,6 +103,19 @@ int health_json(char *out, size_t cap, int last_reset_reason, unsigned uptime_s,
         }
         used += (size_t)prefix;
         w = wake_hist_json_array(out + used, cap - used);
+        if (w < 0) {
+            out[0] = '\0';
+            return -1;
+        }
+        used += (size_t)w;
+        prefix = snprintf(out + used, cap - used, ",\"wakes_span_reboot\":%s,\"last_crash\":",
+                          wake_hist_spans_reboot() ? "true" : "false");
+        if (prefix < 0 || (size_t)prefix >= cap - used) {
+            out[0] = '\0';
+            return -1;
+        }
+        used += (size_t)prefix;
+        w = crash_store_json(out + used, cap - used);
         if (w < 0) {
             out[0] = '\0';
             return -1;

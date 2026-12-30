@@ -60,6 +60,7 @@ idf_component_register(
         "reset_reason.c"
         "health_json.c"
         "wake_hist.c"
+        "crash_store.c"
         "version_json.c"
         "groky_nvs_copy.c"
         "event_bus.c"
@@ -203,6 +204,7 @@ idf_component_register(
         esp-tls
         mbedtls
         heap
+        espcoredump
         esp_lcd
         esp_mm
         esp_driver_ppa
@@ -230,4 +232,5 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=esp_flash_erase_region"
     "-Wl,--wrap=lwip_getaddrinfo"
     "-Wl,--wrap=lwip_connect"
-    "-Wl,--wrap=mbedtls_ssl_handshake")
+    "-Wl,--wrap=mbedtls_ssl_handshake"
+    "-Wl,--wrap=esp_panic_handler")

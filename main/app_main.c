@@ -19,6 +19,8 @@
 #include "ota_health_esp.h"
 #include "ota_update.h"
 #include "reset_reason.h"
+#include "crash_store.h"
+#include "wake_hist.h"
 #include "state_machine.h"
 #include "storage.h"
 #include "tz_setting_esp.h"
@@ -112,6 +114,9 @@ void app_main(void)
     init_nvs();
     ota_health_load();
     reset_reason_boot();
+    crash_store_note_identity(esp_app_get_description()->version, GROKY_GIT_SHA, reset_reason_boot_count());
+    crash_store_boot();
+    wake_hist_boot();
     voice_client_load_voice();
     storage_mount();
     key_store_init(); /* tailnet key setup: status + setup token only */

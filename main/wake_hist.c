@@ -1,11 +1,13 @@
 #include "wake_hist.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #if defined(ESP_PLATFORM)
 #include <time.h>
 
+#include "esp_attr.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/portmacro.h"
@@ -29,18 +31,91 @@ typedef struct {
     uint32_t uptime_ms;
 } wake_hist_near_t;
 
-static wake_hist_entry_t s_ring[WAKE_HIST_CAP];
-static int s_head;
-static int s_count;
-static wake_hist_near_t s_near[WAKE_HIST_MODELS];
-static int s_followup_open;
-static int s_followup_noted;
-static int s_near_pos[WAKE_HIST_MODELS];
+typedef struct {
+    uint32_t magic;
+    uint32_t crc;
+    int32_t head;
+    int32_t count;
+    int32_t followup_open;
+    int32_t followup_noted;
+    int32_t spanned_reboot;
+    int32_t near_pos[WAKE_HIST_MODELS];
+    wake_hist_near_t near[WAKE_HIST_MODELS];
+    wake_hist_entry_t ring[WAKE_HIST_CAP];
+} wake_hist_store_t;
+
+#if defined(ESP_PLATFORM)
+static RTC_NOINIT_ATTR wake_hist_store_t s_store;
+#else
+static wake_hist_store_t s_store;
+#endif
 #if !defined(ESP_PLATFORM)
 static int64_t s_epoch_s;
 static uint32_t s_uptime_ms;
 static int s_clock_set;
 #endif
+
+static uint32_t crc32_bytes(const void *data, size_t n)
+{
+    const uint8_t *p = (const uint8_t *)data;
+    uint32_t c = 0xffffffffu;
+    size_t i;
+    int b;
+    for (i = 0; i < n; i++) {
+        c ^= p[i];
+        for (b = 0; b < 8; b++) {
+            uint32_t m = (uint32_t)-(int)(c & 1u);
+            c = (c >> 1) ^ (0xedb88320u & m);
+        }
+    }
+    return ~c;
+}
+
+static uint32_t store_crc(const wake_hist_store_t *s)
+{
+    wake_hist_store_t tmp = *s;
+    tmp.crc = 0;
+    return crc32_bytes(&tmp, sizeof(tmp));
+}
+
+static int store_valid(const wake_hist_store_t *s)
+{
+    if (s == NULL || s->magic != WAKE_HIST_STORE_MAGIC) {
+        return 0;
+    }
+    if (s->head < 0 || s->head >= WAKE_HIST_CAP || s->count < 0 || s->count > WAKE_HIST_CAP) {
+        return 0;
+    }
+    return s->crc == store_crc(s);
+}
+
+static void store_seal(wake_hist_store_t *s)
+{
+    s->magic = WAKE_HIST_STORE_MAGIC;
+    s->crc = store_crc(s);
+}
+
+static void store_clear(wake_hist_store_t *s)
+{
+    int i;
+    memset(s, 0, sizeof(*s));
+    s->head = 0;
+    s->count = 0;
+    s->followup_open = 0;
+    s->followup_noted = 0;
+    s->spanned_reboot = 0;
+    for (i = 0; i < WAKE_HIST_MODELS; i++) {
+        s->near_pos[i] = -1;
+    }
+    store_seal(s);
+}
+
+static void ensure_locked(void)
+{
+    if (!store_valid(&s_store)) {
+        store_clear(&s_store);
+    }
+}
 
 static void copy_label(char *dst, const char *src)
 {
@@ -80,8 +155,8 @@ static void stamp_locked(int64_t *epoch_s, uint32_t *uptime_ms)
 static int push_locked(wake_hist_kind_t kind, const char *label, int peak_milli, int avg_milli, int cutoff_milli,
                        int near_miss, int64_t epoch_s, uint32_t uptime_ms)
 {
-    int idx = s_head;
-    wake_hist_entry_t *e = &s_ring[idx];
+    int idx = s_store.head;
+    wake_hist_entry_t *e = &s_store.ring[idx];
     memset(e, 0, sizeof(*e));
     e->kind = kind;
     copy_label(e->label, label);
@@ -91,12 +166,12 @@ static int push_locked(wake_hist_kind_t kind, const char *label, int peak_milli,
     e->epoch_s = epoch_s;
     e->uptime_ms = uptime_ms;
     e->near_miss = near_miss ? 1 : 0;
-    s_head = (s_head + 1) % WAKE_HIST_CAP;
-    if (s_count < WAKE_HIST_CAP) {
-        s_count++;
+    s_store.head = (s_store.head + 1) % WAKE_HIST_CAP;
+    if (s_store.count < WAKE_HIST_CAP) {
+        s_store.count++;
     }
     if (kind == WAKE_HIST_FOLLOWUP && !near_miss) {
-        s_followup_noted = 1;
+        s_store.followup_noted = 1;
     }
     return idx;
 }
@@ -104,35 +179,92 @@ static int push_locked(wake_hist_kind_t kind, const char *label, int peak_milli,
 static int near_entry_live_locked(int slot)
 {
     int idx;
-    if (slot < 0 || slot >= WAKE_HIST_MODELS || !s_near[slot].active) {
+    if (slot < 0 || slot >= WAKE_HIST_MODELS || !s_store.near[slot].active) {
         return 0;
     }
-    idx = s_near_pos[slot];
+    idx = s_store.near_pos[slot];
     if (idx < 0 || idx >= WAKE_HIST_CAP) {
         return 0;
     }
-    return s_ring[idx].near_miss && s_ring[idx].kind == WAKE_HIST_WAKE;
+    return s_store.ring[idx].near_miss && s_store.ring[idx].kind == WAKE_HIST_WAKE;
 }
 
 void wake_hist_reset(void)
 {
-    int i;
     HIST_LOCK();
-    memset(s_ring, 0, sizeof(s_ring));
-    memset(s_near, 0, sizeof(s_near));
-    s_head = 0;
-    s_count = 0;
-    s_followup_open = 0;
-    s_followup_noted = 0;
-    for (i = 0; i < WAKE_HIST_MODELS; i++) {
-        s_near_pos[i] = -1;
+    store_clear(&s_store);
+    HIST_UNLOCK();
+}
+
+void wake_hist_boot(void)
+{
+    HIST_LOCK();
+    if (store_valid(&s_store)) {
+        if (s_store.count > 0) {
+            s_store.spanned_reboot = 1;
+        }
+        s_store.followup_open = 0;
+        s_store.followup_noted = 0;
+        store_seal(&s_store);
+    } else {
+        store_clear(&s_store);
     }
     HIST_UNLOCK();
+}
+
+int wake_hist_spans_reboot(void)
+{
+    int spanned;
+    HIST_LOCK();
+    ensure_locked();
+    spanned = s_store.spanned_reboot ? 1 : 0;
+    HIST_UNLOCK();
+    return spanned;
+}
+
+size_t wake_hist_store_bytes(void)
+{
+    return sizeof(wake_hist_store_t);
+}
+
+int wake_hist_pack(void *out, size_t cap)
+{
+    if (out == NULL || cap < sizeof(s_store)) {
+        return -1;
+    }
+    HIST_LOCK();
+    ensure_locked();
+    memcpy(out, &s_store, sizeof(s_store));
+    HIST_UNLOCK();
+    return (int)sizeof(s_store);
+}
+
+int wake_hist_unpack(const void *in, size_t len)
+{
+    wake_hist_store_t tmp;
+    if (in == NULL || len != sizeof(tmp)) {
+        return -1;
+    }
+    memcpy(&tmp, in, sizeof(tmp));
+    if (!store_valid(&tmp)) {
+        return -1;
+    }
+    HIST_LOCK();
+    s_store = tmp;
+    if (s_store.count > 0) {
+        s_store.spanned_reboot = 1;
+    }
+    s_store.followup_open = 0;
+    s_store.followup_noted = 0;
+    store_seal(&s_store);
+    HIST_UNLOCK();
+    return 0;
 }
 
 void wake_hist_set_clock(int64_t epoch_s, uint32_t uptime_ms)
 {
     HIST_LOCK();
+    ensure_locked();
 #if !defined(ESP_PLATFORM)
     s_epoch_s = epoch_s >= WAKE_HIST_CLOCK_MIN ? epoch_s : 0;
     s_uptime_ms = uptime_ms;
@@ -152,14 +284,16 @@ void wake_hist_add(wake_hist_kind_t kind, const char *label, int peak_milli, int
     int slot;
 
     HIST_LOCK();
+    ensure_locked();
     stamp_locked(&epoch_s, &uptime_ms);
     if (!near_miss && (kind == WAKE_HIST_WAKE || kind == WAKE_HIST_FOLLOWUP)) {
         for (slot = 0; slot < WAKE_HIST_MODELS; slot++) {
-            s_near[slot].active = 0;
-            s_near_pos[slot] = -1;
+            s_store.near[slot].active = 0;
+            s_store.near_pos[slot] = -1;
         }
     }
     push_locked(kind, label, peak_milli, avg_milli, cutoff_milli, near_miss, epoch_s, uptime_ms);
+    store_seal(&s_store);
     HIST_UNLOCK();
 }
 
@@ -173,16 +307,19 @@ void wake_hist_observe(int slot, const char *label, int peak_milli, int avg_mill
         return;
     }
     HIST_LOCK();
-    n = &s_near[slot];
+    ensure_locked();
+    n = &s_store.near[slot];
     if (detected) {
         n->active = 0;
-        s_near_pos[slot] = -1;
+        s_store.near_pos[slot] = -1;
+        store_seal(&s_store);
         HIST_UNLOCK();
         return;
     }
     if (!wake_hist_near_miss(avg_milli, cutoff_milli)) {
         n->active = 0;
-        s_near_pos[slot] = -1;
+        s_store.near_pos[slot] = -1;
+        store_seal(&s_store);
         HIST_UNLOCK();
         return;
     }
@@ -195,7 +332,7 @@ void wake_hist_observe(int slot, const char *label, int peak_milli, int avg_mill
         n->epoch_s = epoch_s;
         n->uptime_ms = uptime_ms;
         if (near_entry_live_locked(slot)) {
-            wake_hist_entry_t *e = &s_ring[s_near_pos[slot]];
+            wake_hist_entry_t *e = &s_store.ring[s_store.near_pos[slot]];
             e->peak_milli = n->peak_milli;
             e->avg_milli = n->avg_milli;
             e->cutoff_milli = n->cutoff_milli;
@@ -203,30 +340,35 @@ void wake_hist_observe(int slot, const char *label, int peak_milli, int avg_mill
             e->epoch_s = n->epoch_s;
             e->uptime_ms = n->uptime_ms;
         } else {
-            s_near_pos[slot] = push_locked(WAKE_HIST_WAKE, n->label, n->peak_milli, n->avg_milli, n->cutoff_milli, 1,
-                                           n->epoch_s, n->uptime_ms);
+            s_store.near_pos[slot] = push_locked(WAKE_HIST_WAKE, n->label, n->peak_milli, n->avg_milli, n->cutoff_milli,
+                                                 1, n->epoch_s, n->uptime_ms);
         }
     } else if (!near_entry_live_locked(slot)) {
-        s_near_pos[slot] = push_locked(WAKE_HIST_WAKE, n->label, n->peak_milli, n->avg_milli, n->cutoff_milli, 1,
-                                       n->epoch_s, n->uptime_ms);
+        s_store.near_pos[slot] = push_locked(WAKE_HIST_WAKE, n->label, n->peak_milli, n->avg_milli, n->cutoff_milli, 1,
+                                             n->epoch_s, n->uptime_ms);
     }
     n->active = 1;
+    store_seal(&s_store);
     HIST_UNLOCK();
 }
 
 void wake_hist_followup_open(void)
 {
     HIST_LOCK();
-    s_followup_open = 1;
-    s_followup_noted = 0;
+    ensure_locked();
+    s_store.followup_open = 1;
+    s_store.followup_noted = 0;
+    store_seal(&s_store);
     HIST_UNLOCK();
 }
 
 void wake_hist_followup_close(void)
 {
     HIST_LOCK();
-    s_followup_open = 0;
-    s_followup_noted = 0;
+    ensure_locked();
+    s_store.followup_open = 0;
+    s_store.followup_noted = 0;
+    store_seal(&s_store);
     HIST_UNLOCK();
 }
 
@@ -236,9 +378,11 @@ void wake_hist_followup_speech(void)
     uint32_t uptime_ms;
 
     HIST_LOCK();
-    if (s_followup_open && !s_followup_noted) {
+    ensure_locked();
+    if (s_store.followup_open && !s_store.followup_noted) {
         stamp_locked(&epoch_s, &uptime_ms);
         push_locked(WAKE_HIST_FOLLOWUP, "", 0, 0, 0, 0, epoch_s, uptime_ms);
+        store_seal(&s_store);
     }
     HIST_UNLOCK();
 }
@@ -247,7 +391,8 @@ int wake_hist_count(void)
 {
     int n;
     HIST_LOCK();
-    n = s_count;
+    ensure_locked();
+    n = s_store.count;
     HIST_UNLOCK();
     return n;
 }
@@ -261,13 +406,14 @@ int wake_hist_snapshot(wake_hist_entry_t *out, int cap)
         return 0;
     }
     HIST_LOCK();
-    n = s_count < cap ? s_count : cap;
+    ensure_locked();
+    n = s_store.count < cap ? s_store.count : cap;
     for (i = 0; i < n; i++) {
-        int idx = s_head - 1 - i;
+        int idx = s_store.head - 1 - i;
         if (idx < 0) {
             idx += WAKE_HIST_CAP;
         }
-        out[i] = s_ring[idx];
+        out[i] = s_store.ring[idx];
     }
     HIST_UNLOCK();
     return n;

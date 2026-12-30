@@ -14,6 +14,7 @@ extern "C" {
 #define WAKE_HIST_MODELS 3
 #define WAKE_HIST_JSON_MAX 4096
 #define WAKE_HIST_CLOCK_MIN 1700000000LL
+#define WAKE_HIST_STORE_MAGIC 0x47574853u
 
 typedef enum {
     WAKE_HIST_WAKE = 0,
@@ -36,6 +37,11 @@ typedef struct {
 } wake_hist_entry_t;
 
 void wake_hist_reset(void);
+void wake_hist_boot(void);
+int wake_hist_spans_reboot(void);
+size_t wake_hist_store_bytes(void);
+int wake_hist_pack(void *out, size_t cap);
+int wake_hist_unpack(const void *in, size_t len);
 void wake_hist_set_clock(int64_t epoch_s, uint32_t uptime_ms);
 void wake_hist_add(wake_hist_kind_t kind, const char *label, int peak_milli, int avg_milli, int cutoff_milli,
                    int near_miss);
