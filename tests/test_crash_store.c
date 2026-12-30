@@ -15,6 +15,22 @@ static void expect(const char *name, int cond)
     }
 }
 
+static uint32_t g_fake_stack[16];
+
+static bool read_fake_stack(uint32_t addr, uint32_t *out)
+{
+    uint32_t off;
+    if (out == NULL || addr < 0x40000000u || (addr & 3u) != 0) {
+        return false;
+    }
+    off = (addr - 0x40000000u) / 4u;
+    if (off >= 16u) {
+        return false;
+    }
+    *out = g_fake_stack[off];
+    return true;
+}
+
 static void fill_sample(crash_record_t *r)
 {
     crash_record_clear(r);
@@ -105,6 +121,39 @@ int main(void)
     expect("stack scan keeps pc and ra first", n >= 4 && bt[0] == 0x4ff01234u && bt[1] == 0x40080010u);
     expect("stack scan collects later code addresses once", bt[2] == 0x40081200u && bt[3] == 0x40084568u);
     expect("stack scan skips duplicates of pc", n == 4);
+
+    {
+        uint32_t fp;
+        memset(g_fake_stack, 0, sizeof(g_fake_stack));
+        fp = 0x40000020u;
+        g_fake_stack[6] = 0x40000030u;
+        g_fake_stack[7] = 0x40084568u;
+        g_fake_stack[10] = 0;
+        g_fake_stack[11] = 0x40081200u;
+        n = crash_backtrace_fp(0x4ff01234u, fp, read_fake_stack, bt, CRASH_BT_MAX);
+        expect("frame walk keeps the panic pc first", n >= 3 && bt[0] == 0x4ff01234u);
+        expect("frame walk collects caller return addresses", bt[1] == 0x40084568u && bt[2] == 0x40081200u);
+        n = crash_backtrace_fp(0x4ff01234u, 0x40000021u, read_fake_stack, bt, CRASH_BT_MAX);
+        expect("an unaligned frame pointer stops the walk", n == 1 && bt[0] == 0x4ff01234u);
+    }
+
+    fill_sample(&rec);
+    rec.version[0] = '\0';
+    rec.git_sha[0] = '\0';
+    crash_record_fill_identity(&rec, "v20261230-890421c", "890421caec7761778678ecd600d2e7050b5ce2e0");
+    expect("empty crash identity takes the app version and git sha",
+           strcmp(rec.version, "v20261230-890421c") == 0 &&
+               strcmp(rec.git_sha, "890421caec7761778678ecd600d2e7050b5ce2e0") == 0);
+    snprintf(rec.git_sha, sizeof(rec.git_sha), "c5bbd4a12");
+    rec.version[0] = '\0';
+    crash_record_fill_identity(&rec, "v20261230-890421c", "890421caec7761778678ecd600d2e7050b5ce2e0");
+    expect("a missing version replaces a short elf sha with the git sha",
+           strcmp(rec.version, "v20261230-890421c") == 0 &&
+               strcmp(rec.git_sha, "890421caec7761778678ecd600d2e7050b5ce2e0") == 0);
+    crash_record_fill_identity(&rec, "other", "ffffffffffffffffffffffffffffffffffffffff");
+    expect("a present version keeps the stored git sha",
+           strcmp(rec.version, "v20261230-890421c") == 0 &&
+               strcmp(rec.git_sha, "890421caec7761778678ecd600d2e7050b5ce2e0") == 0);
 
     crash_store_reset();
     expect("no crash is stored after reset", !crash_store_get(&got));

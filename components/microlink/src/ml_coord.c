@@ -988,7 +988,12 @@ static portMUX_TYPE s_auth_url_lock = portMUX_INITIALIZER_UNLOCKED;
 static void set_auth_url(microlink_t *ml, const char *url) {
     taskENTER_CRITICAL(&s_auth_url_lock);
     if (url) {
-        strlcpy(ml->auth_url, url, sizeof(ml->auth_url));
+        size_t n = 0;
+        while (url[n] != '\0' && n + 1 < sizeof(ml->auth_url)) {
+            ml->auth_url[n] = url[n];
+            n++;
+        }
+        ml->auth_url[n] = '\0';
     } else {
         ml->auth_url[0] = '\0';
     }

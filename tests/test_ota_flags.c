@@ -2,6 +2,7 @@
 #include "ota_stage.h"
 
 #include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -63,6 +64,9 @@ int main(void)
     atomic_store(&g_race, 0);
     for (i = 0; i < 4; i++) {
         expect("reader thread starts", pthread_create(&threads[i], NULL, reader, NULL) == 0);
+    }
+    while (atomic_load(&g_reads) == 0) {
+        sched_yield();
     }
     for (i = 0; i < 2000; i++) {
         ota_stage_discard(&stage);

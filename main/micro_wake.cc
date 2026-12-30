@@ -386,9 +386,9 @@ static TfLiteStatus invoke(tflite::MicroInterpreter *it)
 #if CONFIG_IDF_TARGET_ESP32P4
     uint32_t cfg;
     vTaskSuspendAll();
-    asm volatile("esp.movx.r.cfg %0" : "=r"(cfg));
+    asm volatile("esp.movx.r.cfg x29\n\tmv %0, x29" : "=r"(cfg) : : "x29");
     TfLiteStatus status = it->Invoke();
-    asm volatile("esp.movx.w.cfg %0" : : "r"(cfg));
+    asm volatile("mv x29, %0\n\tesp.movx.w.cfg x29" : : "r"(cfg) : "x29");
     xTaskResumeAll();
     return status;
 #else

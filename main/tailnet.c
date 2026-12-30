@@ -40,6 +40,23 @@ static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static tailnet_snapshot_t *s_snap;
 static const char *s_off_note = "";
 
+static void copy_note(char *dst, size_t cap, const char *src)
+{
+    size_t i = 0;
+    if (dst == NULL || cap == 0) {
+        return;
+    }
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    while (src[i] != '\0' && i + 1 < cap) {
+        dst[i] = src[i];
+        i++;
+    }
+    dst[i] = '\0';
+}
+
 static void set_off(const char *note)
 {
     taskENTER_CRITICAL(&s_mux);
@@ -49,7 +66,7 @@ static void set_off(const char *note)
         s_snap->ip = 0;
         s_snap->url[0] = '\0';
         s_snap->dns_name[0] = '\0';
-        snprintf(s_snap->note, sizeof(s_snap->note), "%s", s_off_note);
+        copy_note(s_snap->note, sizeof(s_snap->note), s_off_note);
     }
     taskEXIT_CRITICAL(&s_mux);
 }
@@ -67,7 +84,7 @@ void tailnet_snapshot(tailnet_snapshot_t *out)
         out->ip = 0;
         out->url[0] = '\0';
         out->dns_name[0] = '\0';
-        snprintf(out->note, sizeof(out->note), "%s", s_off_note);
+        copy_note(out->note, sizeof(out->note), s_off_note);
     }
     taskEXIT_CRITICAL(&s_mux);
 }
