@@ -20,6 +20,7 @@
 #include "mbedtls/sha256.h"
 
 #include "audio_pipeline.h"
+#include "dpi_scanout.h"
 #include "internal_call.h"
 #include "ota_flags.h"
 #include "ota_health_esp.h"
@@ -486,6 +487,7 @@ esp_err_t ota_update_stage_begin(size_t image_size, bool auto_apply)
     }
     publish_progress_locked();
     unlock_stage();
+    dpi_backlight_ota_hold();
     ESP_LOGI(TAG, "staging %u bytes in %s", (unsigned)image_size, ota_stage_store_name(store));
     return ESP_OK;
 }
@@ -596,6 +598,7 @@ esp_err_t ota_update_stage_finish(const uint8_t sha256[32])
     lock_stage();
     if (s_stage.status != OTA_STAGE_RECEIVING) {
         unlock_stage();
+        dpi_backlight_ota_release();
         note_error("ota");
         return ESP_ERR_INVALID_STATE;
     }
@@ -603,6 +606,7 @@ esp_err_t ota_update_stage_finish(const uint8_t sha256[32])
         clear_stage_locked();
         unlock_stage();
         dismiss_prompt();
+        dpi_backlight_ota_release();
         note_error("size");
         return ESP_ERR_INVALID_SIZE;
     }
@@ -611,6 +615,7 @@ esp_err_t ota_update_stage_finish(const uint8_t sha256[32])
             clear_stage_locked();
             unlock_stage();
             dismiss_prompt();
+            dpi_backlight_ota_release();
             note_error("size");
             return ESP_ERR_INVALID_SIZE;
         }
@@ -619,6 +624,7 @@ esp_err_t ota_update_stage_finish(const uint8_t sha256[32])
         clear_stage_locked();
         unlock_stage();
         dismiss_prompt();
+        dpi_backlight_ota_release();
         note_error("sha256");
         return ESP_FAIL;
     }
@@ -628,6 +634,7 @@ esp_err_t ota_update_stage_finish(const uint8_t sha256[32])
         clear_stage_locked();
         unlock_stage();
         dismiss_prompt();
+        dpi_backlight_ota_release();
         note_error("sha_mismatch");
         return ESP_ERR_INVALID_CRC;
     }
@@ -635,6 +642,7 @@ esp_err_t ota_update_stage_finish(const uint8_t sha256[32])
         clear_stage_locked();
         unlock_stage();
         dismiss_prompt();
+        dpi_backlight_ota_release();
         note_error("size");
         return ESP_ERR_INVALID_SIZE;
     }
@@ -642,6 +650,9 @@ esp_err_t ota_update_stage_finish(const uint8_t sha256[32])
     publish_progress_locked();
     clear_error();
     unlock_stage();
+    if (prompt) {
+        dpi_backlight_ota_release();
+    }
     if (prompt && s_prompt != NULL) {
         s_prompt();
     }
@@ -656,6 +667,7 @@ void ota_update_stage_abort(void)
     }
     unlock_stage();
     dismiss_prompt();
+    dpi_backlight_ota_release();
 }
 
 static esp_err_t apply_from_store(void)
@@ -748,6 +760,7 @@ static esp_err_t apply_flash_job(void *arg)
     unlock_stage();
 
     ota_health_need_tailnet(true);
+    dpi_backlight_ota_hold();
     ota_quiet_hw_begin();
     ota_flags_publish(&s_flags, &s_stage, 0, false);
     vTaskDelay(pdMS_TO_TICKS(120));
@@ -774,6 +787,7 @@ static esp_err_t apply_flash_job(void *arg)
             publish_progress_locked();
         }
         unlock_stage();
+        dpi_backlight_ota_release();
         note_error(err == ESP_ERR_INVALID_CRC ? "sha_mismatch" : err == ESP_ERR_INVALID_SIZE ? "size" : "ota_end");
         return err;
     }

@@ -46,6 +46,7 @@ int crash_backtrace_scan(uint32_t pc, uint32_t ra, const uint32_t *stack, int st
 typedef bool (*crash_read_u32_fn)(uint32_t addr, uint32_t *out);
 int crash_backtrace_fp(uint32_t pc, uint32_t fp, crash_read_u32_fn read_u32, uint32_t *out, int cap);
 void crash_record_fill_identity(crash_record_t *r, const char *version, const char *git_sha);
+void crash_record_boot_identity(crash_record_t *r);
 void crash_store_reset(void);
 void crash_store_set(const crash_record_t *r);
 bool crash_store_get(crash_record_t *out);

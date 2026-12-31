@@ -104,6 +104,7 @@ CONFIG_ESP_TLS_CLIENT_SESSION_TICKETS=y
 
 # 1250 is 1.25 times the base face. The view then scales with the panel.
 CONFIG_GROKY_FACE_SCALE_MILLI=1250
+CONFIG_DMA2D_OPERATION_FUNC_IN_IRAM=y
 
 # Tailnet (MicroLink, docs/TAILNET.md). The login QR uses
 # LVGL's QR widget. app_main owns OTA rollback, so MicroLink's own

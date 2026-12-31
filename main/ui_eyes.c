@@ -14,19 +14,24 @@
 #include "event_bus.h"
 #include "face.h"
 #include "face_player.h"
+#include "dpi_scanout.h"
+#include "face_render.h"
 #include "face_ux.h"
 #include "face_vec_view.h"
+#include "state_machine.h"
 #include "ota_update.h"
 #include "ux_pace.h"
 #include "wifi_mgr.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
+#include "display/lv_display_private.h"
 
 static const char *TAG = "ui";
 
 static atomic_bool s_display_done;
 static atomic_int s_full_frames;
+static atomic_bool s_boot_frame;
 /* State changes come from the state task. They are applied on the LVGL
  * task (anim_timer), never on the caller's task: the player's sequence
  * state is not locked, and the state task must not wait on a frame.
@@ -35,6 +40,25 @@ static ux_mailbox_t s_state_box;
 static atomic_bool s_pop_pending;
 /* GT911 touch_cnt from the last read; the LVGL indev carries one point. */
 static atomic_int s_touch_points;
+static int64_t s_refr_us;
+
+static void refr_cb(lv_event_t *event)
+{
+    lv_event_code_t code = lv_event_get_code(event);
+    if (code == LV_EVENT_REFR_START) {
+        lv_display_t *disp = (lv_display_t *)lv_event_get_target(event);
+        int inv = disp != NULL ? (int)disp->inv_p : 0;
+        face_render_note_inv(inv, state_machine_state() == GROKY_STATE_IDLE, esp_timer_get_time() / 1000);
+        s_refr_us = esp_timer_get_time();
+    } else if (code == LV_EVENT_REFR_READY && s_refr_us > 0) {
+        int ms = (int)((esp_timer_get_time() - s_refr_us) / 1000);
+        face_render_note(ms, esp_timer_get_time() / 1000);
+        s_refr_us = 0;
+        if (atomic_exchange(&s_boot_frame, false)) {
+            dpi_backlight_boot_release();
+        }
+    }
+}
 
 static void strip_chrome(lv_obj_t *obj)
 {
@@ -218,7 +242,7 @@ static void ui_task(void *arg)
         },
     };
     cfg.lv_adapter_cfg.task_core_id = 0;
-    cfg.lv_adapter_cfg.task_priority = 6;
+    cfg.lv_adapter_cfg.task_priority = 3;
     cfg.lv_adapter_cfg.task_stack_size = 12 * 1024;
     /* The adapter default minimum is 1 ms. At 100 Hz that is 0 ticks, so
      * ulTaskNotifyTake returns immediately and the LVGL task starves IDLE0.
@@ -233,9 +257,8 @@ static void ui_task(void *arg)
         vTaskDelete(NULL);
         return;
     }
-    apply_orientation(disp);
-    hook_touch_count();
-    bsp_display_brightness_set(80);
+    dpi_scanout_prefer();
+    dpi_backlight_boot_hold();
     void *fb0 = NULL;
     void *fb1 = NULL;
     void *fb2 = NULL;
@@ -260,7 +283,12 @@ static void ui_task(void *arg)
     groky_log_heap("after display");
 
     if (bsp_display_lock(5000) == ESP_OK) {
+        apply_orientation(disp);
+        lv_display_add_event_cb(disp, refr_cb, LV_EVENT_REFR_START, NULL);
+        lv_display_add_event_cb(disp, refr_cb, LV_EVENT_REFR_READY, NULL);
+        hook_touch_count();
         build_ui();
+        atomic_store(&s_boot_frame, true);
         bsp_display_unlock();
     } else {
         ESP_LOGE(TAG, "LVGL lock failed");

@@ -29,7 +29,7 @@ call fails with a short spoken line; nothing is retried anywhere else.
 | `main/local_timers.c/.h` | Pure timer rules: `set_timer` argument checks, ids, the answers and face frames, the table of ids handed out. Tested by `tests/test_local_timers.c`. |
 | `components/microlink/src/ml_dns_name.c` | Checks and normalises Groky's own MagicDNS name (the self node's `Node.Name`). Tested by `tests/test_ml_dns_name.c`. |
 | `main/tailnet.c` | Copies the tailnet IP and MagicDNS name into `tailnet_snapshot_t` (PSRAM) for local mode. |
-| `main/speak_server.c` | `/speak` auth, `POST /v1/grokbot/callback`, `GET/PUT/POST /v1/local`. |
+| `main/speak_server.c` | `/speak` auth, `POST /v1/grokbot/callback`, `GET/PUT/POST /v1/local`, `/v1/bots`. |
 | `main/voice_client.c` | Direct ask, direct xAI token and socket, local `get_time`, and the voice self test. |
 | `main/key_store.c` | `key_store_value_eq()`: a constant-time compare against a stored secret. |
 | `main/usb_console.c` | The `local` command. |

@@ -30,6 +30,7 @@
 #include "local_mode_esp.h"
 #include "local_notes_esp.h"
 #include "face.h"
+#include "face_render.h"
 #include "face_cue.h"
 #include "face_overlay.h"
 #include "grokbot_turns.h"
@@ -48,6 +49,7 @@
 #include "groky_alerts.h"
 #include "tailnet.h"
 #include "tz_setting_esp.h"
+#include "bot_store.h"
 
 static const char *TAG = "http";
 
@@ -113,7 +115,11 @@ static esp_err_t health_get(httpd_req_t *req)
     voice.high_ms = play.high_samples * 1000u / GROKY_SAMPLE_RATE_HZ;
     voice.i2s_timeouts = play.i2s_timeouts;
     voice.i2s_fails = play.i2s_fails;
+    face_render_stats(&voice.render_ms, &voice.face_fps);
+    voice.face_inv = face_render_idle_inv(esp_timer_get_time() / 1000);
     voice.input_transport = voice_client_input_transport();
+    voice.selected_bot = bot_store_selected_id();
+    voice.last_session_error = voice_client_last_session_error();
     if (health_json(body, HEALTH_JSON_MAX, reset_reason_last(), reset_reason_uptime_s(), ota_health_last_rollback(),
                     tailnet_link_status(), tailnet_start_attempts(), ota_update_last_error(),
                     ota_update_stage_status(), &voice) < 0) {
@@ -1510,13 +1516,197 @@ static esp_err_t timezone_put(httpd_req_t *req)
     return timezone_reply(req);
 }
 
+static bool bots_path_id(const char *uri, const char *suffix, char *id, size_t cap)
+{
+    const char *p;
+    const char *slash;
+    size_t n;
+    if (uri == NULL || suffix == NULL || id == NULL || cap == 0) {
+        return false;
+    }
+    id[0] = '\0';
+    if (strncmp(uri, "/v1/bots/", 9) != 0) {
+        return false;
+    }
+    p = uri + 9;
+    slash = strchr(p, '/');
+    if (slash == NULL || strcmp(slash, suffix) != 0 || slash == p) {
+        return false;
+    }
+    n = (size_t)(slash - p);
+    if (n == 0 || n >= cap) {
+        return false;
+    }
+    memcpy(id, p, n);
+    id[n] = '\0';
+    return bot_id_ok(id);
+}
+
+static esp_err_t bots_reply(httpd_req_t *req, int st, const char *answer)
+{
+    if (st == 200) {
+        return send_json(req, "200 OK", answer != NULL ? answer : "{\"ok\":true}");
+    }
+    if (st == 400) {
+        return send_json(req, "400 Bad Request", "{\"error\":\"bots\"}");
+    }
+    if (st == 404) {
+        return send_json(req, "404 Not Found", "{\"error\":\"unknown_bot\"}");
+    }
+    if (st == 413) {
+        return send_json(req, "413 Payload Too Large", "{\"error\":\"size\"}");
+    }
+    return send_json(req, "503 Service Unavailable", "{\"error\":\"store\"}");
+}
+
+static esp_err_t bots_get(httpd_req_t *req)
+{
+    char *answer;
+    int n;
+    if (!notes_authed(req)) {
+        return ESP_OK;
+    }
+    answer = heap_caps_malloc(BOT_GET_JSON_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (answer == NULL) {
+        return send_json(req, "500 Internal Server Error", "{\"error\":\"mem\"}");
+    }
+    n = bot_store_get_json(answer, BOT_GET_JSON_MAX);
+    if (n < 0) {
+        free(answer);
+        return bots_reply(req, 503, NULL);
+    }
+    {
+        esp_err_t err = send_json(req, "200 OK", answer);
+        free(answer);
+        return err;
+    }
+}
+
+static esp_err_t bots_post(httpd_req_t *req)
+{
+    char *body;
+    char *answer;
+    int len = 0;
+    int st;
+    if (!notes_authed(req)) {
+        return ESP_OK;
+    }
+    if (req->content_len <= 0 || req->content_len >= BOT_LIST_JSON_MAX) {
+        return send_json(req, "400 Bad Request", "{\"error\":\"size\"}");
+    }
+    body = heap_caps_malloc((size_t)req->content_len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    answer = heap_caps_malloc(BOT_GET_JSON_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (body == NULL || answer == NULL) {
+        free(body);
+        free(answer);
+        return send_json(req, "500 Internal Server Error", "{\"error\":\"mem\"}");
+    }
+    if (read_body(req, body, (size_t)req->content_len + 1, &len) != ESP_OK) {
+        free(body);
+        free(answer);
+        return send_json(req, "400 Bad Request", "{\"error\":\"body\"}");
+    }
+    st = bot_store_replace(body, (size_t)len, answer, BOT_GET_JSON_MAX);
+    free(body);
+    if (st == 200) {
+        voice_client_refresh_session();
+    }
+    {
+        esp_err_t err = bots_reply(req, st, answer);
+        free(answer);
+        return err;
+    }
+}
+
+static esp_err_t bots_status_post(httpd_req_t *req)
+{
+    char id[BOT_ID_MAX];
+    char *body;
+    char *answer;
+    int len = 0;
+    int st;
+    if (!notes_authed(req)) {
+        return ESP_OK;
+    }
+    if (!bots_path_id(req->uri, "/status", id, sizeof(id))) {
+        return send_json(req, "404 Not Found", "{\"error\":\"unknown_bot\"}");
+    }
+    if (req->content_len <= 0 || req->content_len >= BOT_STATUS_JSON_MAX) {
+        return send_json(req, "400 Bad Request", "{\"error\":\"size\"}");
+    }
+    body = heap_caps_malloc((size_t)req->content_len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    answer = heap_caps_malloc(BOT_GET_JSON_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (body == NULL || answer == NULL) {
+        free(body);
+        free(answer);
+        return send_json(req, "500 Internal Server Error", "{\"error\":\"mem\"}");
+    }
+    if (read_body(req, body, (size_t)req->content_len + 1, &len) != ESP_OK) {
+        free(body);
+        free(answer);
+        return send_json(req, "400 Bad Request", "{\"error\":\"body\"}");
+    }
+    st = bot_store_status(id, body, (size_t)len, answer, BOT_GET_JSON_MAX);
+    free(body);
+    if (st == 200 && strcmp(bot_store_selected_id(), id) == 0) {
+        voice_client_refresh_session();
+    }
+    {
+        esp_err_t err = bots_reply(req, st, answer);
+        free(answer);
+        return err;
+    }
+}
+
+static esp_err_t bots_avatar_put(httpd_req_t *req)
+{
+    char id[BOT_ID_MAX];
+    uint8_t *body;
+    char answer[192];
+    int got = 0;
+    int timeouts = 0;
+    int st;
+    if (!notes_authed(req)) {
+        return ESP_OK;
+    }
+    if (!bots_path_id(req->uri, "/avatar", id, sizeof(id))) {
+        return send_json(req, "404 Not Found", "{\"error\":\"unknown_bot\"}");
+    }
+    if (req->content_len <= 0 || req->content_len > BOT_AVATAR_MAX) {
+        return send_json(req, "400 Bad Request", "{\"error\":\"size\"}");
+    }
+    body = heap_caps_malloc((size_t)req->content_len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (body == NULL) {
+        return send_json(req, "500 Internal Server Error", "{\"error\":\"mem\"}");
+    }
+    while (got < req->content_len) {
+        int n = httpd_req_recv(req, (char *)body + got, (size_t)(req->content_len - got));
+        if (n == HTTPD_SOCK_ERR_TIMEOUT) {
+            if (++timeouts > 10) {
+                free(body);
+                return send_json(req, "400 Bad Request", "{\"error\":\"body\"}");
+            }
+            continue;
+        }
+        timeouts = 0;
+        if (n <= 0) {
+            free(body);
+            return send_json(req, "400 Bad Request", "{\"error\":\"body\"}");
+        }
+        got += n;
+    }
+    st = bot_store_avatar(id, body, (size_t)got, answer, sizeof(answer));
+    free(body);
+    return bots_reply(req, st, answer);
+}
+
 void speak_server_start(void)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = CONFIG_GROKY_HTTP_PORT;
     config.stack_size = 10240;
     config.task_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
-    config.max_uri_handlers = 28;
+    config.max_uri_handlers = 32;
     config.uri_match_fn = httpd_uri_match_wildcard; /* DELETE /v1/local/notes/<id> */
     config.lru_purge_enable = true;
     config.max_open_sockets = 7;
@@ -1687,6 +1877,32 @@ void speak_server_start(void)
     httpd_register_uri_handler(server, &timezone_read);
     httpd_register_uri_handler(server, &timezone_write);
     httpd_register_uri_handler(server, &timezone_write_post);
+    {
+        const httpd_uri_t bots_read = {
+            .uri = "/v1/bots",
+            .method = HTTP_GET,
+            .handler = bots_get,
+        };
+        const httpd_uri_t bots_write = {
+            .uri = "/v1/bots",
+            .method = HTTP_POST,
+            .handler = bots_post,
+        };
+        const httpd_uri_t bots_status = {
+            .uri = "/v1/bots/*",
+            .method = HTTP_POST,
+            .handler = bots_status_post,
+        };
+        const httpd_uri_t bots_avatar = {
+            .uri = "/v1/bots/*",
+            .method = HTTP_PUT,
+            .handler = bots_avatar_put,
+        };
+        httpd_register_uri_handler(server, &bots_read);
+        httpd_register_uri_handler(server, &bots_write);
+        httpd_register_uri_handler(server, &bots_status);
+        httpd_register_uri_handler(server, &bots_avatar);
+    }
     ESP_LOGI(TAG, "listening on :%d (POST /speak, POST /ota, GET /version)", CONFIG_GROKY_HTTP_PORT);
     ota_health_note_http(true);
     unsigned dma_largest = (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);

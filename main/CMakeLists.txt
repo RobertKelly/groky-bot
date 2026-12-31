@@ -173,7 +173,15 @@ idf_component_register(
         "ota_health_esp.c"
         "face_cue.c"
         "face_overlay.c"
+        "bot_registry.c"
+        "bot_avatar.c"
+        "bot_face_anim.c"
+        "face_render.c"
+        "dpi_scanout.c"
+        "bot_store.c"
+        "bot_picker_ui.c"
     INCLUDE_DIRS "."
+    LDFRAGMENTS "ppa_isr.lf"
     EMBED_FILES
         "../assets/sounds/wake.adpcm"
         "../assets/sounds/done.adpcm"
@@ -233,4 +241,5 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=lwip_getaddrinfo"
     "-Wl,--wrap=lwip_connect"
     "-Wl,--wrap=mbedtls_ssl_handshake"
-    "-Wl,--wrap=esp_panic_handler")
+    "-Wl,--wrap=esp_panic_handler"
+    "-Wl,--wrap=esp_restart")

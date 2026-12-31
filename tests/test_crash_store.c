@@ -154,6 +154,20 @@ int main(void)
     expect("a present version keeps the stored git sha",
            strcmp(rec.version, "v20261230-890421c") == 0 &&
                strcmp(rec.git_sha, "890421caec7761778678ecd600d2e7050b5ce2e0") == 0);
+    rec.version[0] = '\0';
+    rec.git_sha[0] = '\0';
+    crash_record_boot_identity(&rec);
+    expect("boot leaves an unknown crash identity as unknown",
+           strcmp(rec.version, "unknown") == 0 && strcmp(rec.git_sha, "unknown") == 0);
+    crash_record_boot_identity(&rec);
+    expect("boot does not replace a stored crash identity",
+           strcmp(rec.version, "unknown") == 0 && strcmp(rec.git_sha, "unknown") == 0);
+    snprintf(rec.version, sizeof(rec.version), "v20261229-c9be536");
+    snprintf(rec.git_sha, sizeof(rec.git_sha), "c9be536f4938940479add617351f4a15a3a97085");
+    crash_record_boot_identity(&rec);
+    expect("boot keeps the version recorded at crash time",
+           strcmp(rec.version, "v20261229-c9be536") == 0 &&
+               strcmp(rec.git_sha, "c9be536f4938940479add617351f4a15a3a97085") == 0);
 
     crash_store_reset();
     expect("no crash is stored after reset", !crash_store_get(&got));

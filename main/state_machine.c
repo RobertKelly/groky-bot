@@ -21,6 +21,7 @@
 #include "voice_client.h"
 #include "voice_turn.h"
 #include "wake_hist.h"
+#include "bot_store.h"
 
 static const char *TAG = "state";
 
@@ -425,6 +426,9 @@ static void state_task(void *arg)
         }
         if (s_state != GROKY_STATE_IDLE && esp_timer_get_time() > s_deadline_us) {
             on_deadline();
+        }
+        if (bot_store_tick(s_state != GROKY_STATE_IDLE)) {
+            voice_client_refresh_session();
         }
     }
 }

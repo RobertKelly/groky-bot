@@ -304,9 +304,10 @@ setup token or the compiled speak token. Direct uploads must include
 `X-Groky-Sha256`. The full push, apply, and confirm steps are in
 [README.md](../README.md#ota) and [GROKY_BOT_TEMPLATE.md](GROKY_BOT_TEMPLATE.md#ota-release-updates).
 
-The new slot stays pending after the reboot. It is marked valid once Wi-Fi,
-the HTTP server and the tailnet have been up for 60 s, and it rolls back
-if that has not happened within 5 minutes.
+The screen blanks while the image is staged or written, and the backlight
+turns off before the restart. The new slot stays pending after the reboot.
+It is marked valid once Wi-Fi, the HTTP server and the tailnet have been up
+for 60 s, and it rolls back if that has not happened within 5 minutes.
 
 Groky's LAN address is on your router, or in the serial log line `got ip`
 after Groky joins Wi-Fi.

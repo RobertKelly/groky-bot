@@ -14,6 +14,7 @@
 #include "face_vec_view.h"
 #include "moods.h"
 #include "groky_alerts.h"
+#include "dpi_scanout.h"
 #include "ota_quiet.h"
 #include "ota_update.h"
 #include "ota_view.h"
@@ -187,6 +188,9 @@ static void tick_backlight(const face_ux_ctx_t *ctx, int64_t now, int minute)
     }
     int target = ux_dimmer_target(&s_dim, now, minute, ctx->clock_valid, ctx->show_night, ux_prefs()->dnd);
     int pct = ux_dimmer_step(&s_dim, target, dt);
+    if (dpi_backlight_held()) {
+        pct = 0;
+    }
     if (pct != s_bright_set) {
         s_bright_set = pct;
         bsp_display_brightness_set(pct);
@@ -227,7 +231,12 @@ void face_ux_tick(const face_ux_ctx_t *ctx)
     ota_view_t ota_view;
     bool night = false;
     ota_view_from_progress(ota, &ota_view);
-    if (!ota_view_holds_screen(ota, ota_update_busy())) {
+    if (dpi_backlight_held()) {
+        if (s_bright_set != 0) {
+            s_bright_set = -1;
+            bsp_display_brightness_set(0);
+        }
+    } else if (!ota_view_holds_screen(ota, ota_update_busy())) {
         night = ux_dimmer_night(&s_dim, now, minute, ctx->clock_valid, ctx->show_night);
         tick_backlight(ctx, now, minute);
         apply_sleepy(want_sleepy(ctx->voice_state, night), true);

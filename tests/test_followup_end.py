@@ -199,6 +199,8 @@ void ui_eyes_set_state(groky_state_t state) { (void)state; }
 void ux_status_note_turn(ux_turn_t result, int64_t now_ms) { (void)result; (void)now_ms; }
 void sounds_play_why(const char *name, const char *why) { (void)name; (void)why; }
 bool event_bus_receive(groky_event_t *evt, uint32_t timeout_ms) { (void)evt; (void)timeout_ms; return false; }
+bool bot_store_tick(bool talking) { (void)talking; return false; }
+void voice_client_refresh_session(void) {}
 
 static int g_failed;
 static void expect(const char *name, int cond)

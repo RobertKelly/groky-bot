@@ -108,6 +108,12 @@ C_TESTS = [
     (["tests/test_local_settings.c", "main/local_settings.c", "main/tool_plan.c"], ["-Wextra"]),
     (["tests/test_local_bots.c", "main/local_bots.c", "main/tool_plan.c", "main/local_settings.c"],
      ["-Wextra"]),
+    (["tests/test_bot_registry.c", "main/bot_registry.c", "main/bot_avatar.c", "main/tool_plan.c"],
+     ["-Wextra", "-lm", "-I", "tests/avatar_host"]),
+    (["tests/test_bot_face_anim.c", "main/bot_face_anim.c", "main/face_render.c"], ["-Wextra", "-lm"]),
+    (["tests/test_session_rx.c", "main/bot_registry.c", "main/tool_plan.c", "main/voice_persona.c",
+      "main/local_timers.c", "main/local_bots.c", "main/local_settings.c"],
+     ["-Wextra", "-lm"]),
     (["tests/test_tz_setting.c", "main/tz_setting.c", "main/tz_table.c"], ["-Wextra"]),
 ]
 
@@ -122,6 +128,7 @@ PY_TESTS = [
     "tests/test_afe_aec.py",
     "tests/test_sdio_patch.py",
     "tests/test_ws_lock_patch.py",
+    "tests/test_bot_face_budget.py",
     "tests/test_bake_deps.py",
     "tests/test_storage_sounds.py",
     "tests/test_pack_wake_models.py",
