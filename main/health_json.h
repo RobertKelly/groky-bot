@@ -21,6 +21,7 @@ typedef struct {
     unsigned i2s_fails;
     int render_ms;
     int face_fps;
+    int face_inv;
     const char *input_transport;
     const char *selected_bot;
     const char *last_session_error;

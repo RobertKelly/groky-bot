@@ -35,6 +35,17 @@ def main() -> None:
     expect("the face draws a private avatar copy",
            "bot_store_copy_face" in ui and "bot_store_copy_ring" in ui and
            "bot_store_face_pixels" not in ui and "bot_store_ring_pixels" not in ui)
+    defaults = (ROOT / "sdkconfig.defaults").read_text()
+    scanout = (ROOT / "main" / "dpi_scanout.c").read_text()
+    frag = (ROOT / "main" / "ppa_isr.lf").read_text()
+    expect("scanout DMA keeps read priority over the face path",
+           "dpi_scanout_prefer" in eyes and "axi_icm_ll_set_dw_gdma_qos_arbiter_prio" in scanout)
+    expect("PPA interrupt helpers stay out of flash",
+           "ppa_blend (noflash)" in frag and "ppa_core (noflash)" in frag)
+    expect("2D-DMA operation functions stay in IRAM",
+           "CONFIG_DMA2D_OPERATION_FUNC_IN_IRAM=y" in defaults)
+    expect("idle health reports the invalidation count",
+           "face_render_note_inv" in eyes and "inv_p" in eyes)
     if FAILED:
         raise SystemExit(1)
     print("bot face budget checks passed")

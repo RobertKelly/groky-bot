@@ -38,7 +38,8 @@ int main(void)
                                                   strstr(body, "\"first_mic_ms\":0") != NULL);
     expect("health json reports empty playback", strstr(body, "\"underruns\":0") != NULL);
     expect("health json reports empty face render", strstr(body, "\"render_ms\":0") != NULL &&
-                                                        strstr(body, "\"fps\":0") != NULL);
+                                                        strstr(body, "\"fps\":0") != NULL &&
+                                                        strstr(body, "\"inv\":0") != NULL);
     expect("health json reports an empty wake history", strstr(body, "\"wakes\":[]") != NULL);
     expect("health json reports Groky as the selected bot", strstr(body, "\"selected_bot\":\"groky\"") != NULL);
     expect("health json reports an empty last session error", strstr(body, "\"last_session_error\":\"\"") != NULL);
@@ -82,6 +83,7 @@ int main(void)
     voice.i2s_fails = 0;
     voice.render_ms = 6;
     voice.face_fps = 28;
+    voice.face_inv = 4;
     voice.input_transport = "binary";
     voice.selected_bot = "groky";
     voice.last_session_error = "bad \"session.update\"";
@@ -95,7 +97,8 @@ int main(void)
                                                      strstr(body, "\"ring_low_ms\":15") != NULL &&
                                                      strstr(body, "\"high_ms\":420") != NULL);
     expect("health json reports face render time", strstr(body, "\"render_ms\":6") != NULL &&
-                                                       strstr(body, "\"fps\":28") != NULL);
+                                                       strstr(body, "\"fps\":28") != NULL &&
+                                                       strstr(body, "\"inv\":4") != NULL);
     expect("health json reports binary input", strstr(body, "\"input_transport\":\"binary\"") != NULL);
     expect("health json escapes the last session error",
            strstr(body, "\"last_session_error\":\"bad \\\"session.update\\\"\"") != NULL);

@@ -177,9 +177,11 @@ idf_component_register(
         "bot_avatar.c"
         "bot_face_anim.c"
         "face_render.c"
+        "dpi_scanout.c"
         "bot_store.c"
         "bot_picker_ui.c"
     INCLUDE_DIRS "."
+    LDFRAGMENTS "ppa_isr.lf"
     EMBED_FILES
         "../assets/sounds/wake.adpcm"
         "../assets/sounds/done.adpcm"

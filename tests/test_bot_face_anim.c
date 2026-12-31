@@ -80,6 +80,13 @@ int main(void)
         expect("render stats keep the last frame time", render_ms == 4);
         expect("render stats report frames across one second", fps == 3);
     }
+    face_render_note_inv(2, 1, 1000);
+    face_render_note_inv(3, 1, 1500);
+    face_render_note_inv(9, 0, 1600);
+    face_render_note_inv(1, 1, 2100);
+    expect("idle invalidations count only idle refreshes", face_render_idle_inv(2100) == 5);
+    expect("the next idle second keeps only its own invalidations", face_render_idle_inv(3200) == 1);
+    expect("a quiet idle second clears the invalidation count", face_render_idle_inv(4300) == 0);
 
     free(cov);
     free(dst);

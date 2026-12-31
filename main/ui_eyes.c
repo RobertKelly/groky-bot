@@ -14,15 +14,18 @@
 #include "event_bus.h"
 #include "face.h"
 #include "face_player.h"
+#include "dpi_scanout.h"
 #include "face_render.h"
 #include "face_ux.h"
 #include "face_vec_view.h"
+#include "state_machine.h"
 #include "ota_update.h"
 #include "ux_pace.h"
 #include "wifi_mgr.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
+#include "display/lv_display_private.h"
 
 static const char *TAG = "ui";
 
@@ -42,6 +45,9 @@ static void refr_cb(lv_event_t *event)
 {
     lv_event_code_t code = lv_event_get_code(event);
     if (code == LV_EVENT_REFR_START) {
+        lv_display_t *disp = (lv_display_t *)lv_event_get_target(event);
+        int inv = disp != NULL ? (int)disp->inv_p : 0;
+        face_render_note_inv(inv, state_machine_state() == GROKY_STATE_IDLE, esp_timer_get_time() / 1000);
         s_refr_us = esp_timer_get_time();
     } else if (code == LV_EVENT_REFR_READY && s_refr_us > 0) {
         int ms = (int)((esp_timer_get_time() - s_refr_us) / 1000);
@@ -248,6 +254,7 @@ static void ui_task(void *arg)
         return;
     }
     bsp_display_brightness_set(80);
+    dpi_scanout_prefer();
     void *fb0 = NULL;
     void *fb1 = NULL;
     void *fb2 = NULL;

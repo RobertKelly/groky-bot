@@ -116,6 +116,7 @@ static esp_err_t health_get(httpd_req_t *req)
     voice.i2s_timeouts = play.i2s_timeouts;
     voice.i2s_fails = play.i2s_fails;
     face_render_stats(&voice.render_ms, &voice.face_fps);
+    voice.face_inv = face_render_idle_inv(esp_timer_get_time() / 1000);
     voice.input_transport = voice_client_input_transport();
     voice.selected_bot = bot_store_selected_id();
     voice.last_session_error = voice_client_last_session_error();

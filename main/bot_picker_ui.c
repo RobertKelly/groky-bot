@@ -581,6 +581,11 @@ void bot_face_ui_tick(int voice_state)
         paint = bot_face_seen_update(&s_seen, BOT_FACE_GROKY, 0, 0, bot_store_count(), voice_state, false);
         if ((paint & BOT_PAINT_HIDE) != 0) {
             leave_overlay();
+        } else if (s_face != NULL && lv_obj_has_flag(s_face, LV_OBJ_FLAG_HIDDEN) &&
+                   ((s_bg != NULL && !lv_obj_has_flag(s_bg, LV_OBJ_FLAG_HIDDEN)) ||
+                    (s_rim != NULL && !lv_obj_has_flag(s_rim, LV_OBJ_FLAG_HIDDEN)) ||
+                    (s_label != NULL && !lv_obj_has_flag(s_label, LV_OBJ_FLAG_HIDDEN)))) {
+            hide_overlay();
         }
         return;
     }

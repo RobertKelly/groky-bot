@@ -1,0 +1,7 @@
+[mapping:groky_ppa_isr]
+archive: libesp_driver_ppa.a
+entries:
+    ppa_core (noflash)
+    ppa_blend (noflash)
+    ppa_srm (noflash)
+    ppa_fill (noflash)
