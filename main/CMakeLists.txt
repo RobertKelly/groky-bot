@@ -241,4 +241,5 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=lwip_getaddrinfo"
     "-Wl,--wrap=lwip_connect"
     "-Wl,--wrap=mbedtls_ssl_handshake"
-    "-Wl,--wrap=esp_panic_handler")
+    "-Wl,--wrap=esp_panic_handler"
+    "-Wl,--wrap=esp_restart")

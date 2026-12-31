@@ -46,6 +46,19 @@ def main() -> None:
            "CONFIG_DMA2D_OPERATION_FUNC_IN_IRAM=y" in defaults)
     expect("idle health reports the invalidation count",
            "face_render_note_inv" in eyes and "inv_p" in eyes)
+    ota = (ROOT / "main" / "ota_update.c").read_text()
+    ux = (ROOT / "main" / "face_ux.c").read_text()
+    cmake = (ROOT / "main" / "CMakeLists.txt").read_text()
+    expect("boot keeps the backlight off until the first frame",
+           "dpi_backlight_boot_hold" in eyes and "bsp_display_brightness_set(80)" not in eyes and
+           "dpi_backlight_boot_release" in eyes)
+    expect("OTA flash writes blank the backlight",
+           "dpi_backlight_ota_hold" in ota and "dpi_backlight_ota_release" in ota and
+           "dpi_backlight_held" in ux)
+    expect("restart turns the backlight off",
+           "__wrap_esp_restart" in scanout and "--wrap=esp_restart" in cmake)
+    expect("DSI underflow fill is black",
+           "dpi_rsv_data = 0" in scanout)
     if FAILED:
         raise SystemExit(1)
     print("bot face budget checks passed")

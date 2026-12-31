@@ -59,6 +59,7 @@ arc. Idle keeps a slow rim breathe. Switching bots crossfades the new
 face once. Groky keeps the usual eyes. A bot with no avatar keeps the
 Groky eyes and shows the bot name. `GET /health` reports playback
 underruns, the last face `render_ms`, and idle invalidations as `face.inv`.
+The backlight stays off until the first frame is flushed.
 
 Voice: `talk to <name or alias>` and `back to Groky` switch bots on the
 device. The realtime session stays up; Groky sends `session.update` with

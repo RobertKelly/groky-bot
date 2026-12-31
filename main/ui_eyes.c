@@ -31,6 +31,7 @@ static const char *TAG = "ui";
 
 static atomic_bool s_display_done;
 static atomic_int s_full_frames;
+static atomic_bool s_boot_frame;
 /* State changes come from the state task. They are applied on the LVGL
  * task (anim_timer), never on the caller's task: the player's sequence
  * state is not locked, and the state task must not wait on a frame.
@@ -53,6 +54,9 @@ static void refr_cb(lv_event_t *event)
         int ms = (int)((esp_timer_get_time() - s_refr_us) / 1000);
         face_render_note(ms, esp_timer_get_time() / 1000);
         s_refr_us = 0;
+        if (atomic_exchange(&s_boot_frame, false)) {
+            dpi_backlight_boot_release();
+        }
     }
 }
 
@@ -253,8 +257,8 @@ static void ui_task(void *arg)
         vTaskDelete(NULL);
         return;
     }
-    bsp_display_brightness_set(80);
     dpi_scanout_prefer();
+    dpi_backlight_boot_hold();
     void *fb0 = NULL;
     void *fb1 = NULL;
     void *fb2 = NULL;
@@ -284,6 +288,7 @@ static void ui_task(void *arg)
         lv_display_add_event_cb(disp, refr_cb, LV_EVENT_REFR_READY, NULL);
         hook_touch_count();
         build_ui();
+        atomic_store(&s_boot_frame, true);
         bsp_display_unlock();
     } else {
         ESP_LOGE(TAG, "LVGL lock failed");
